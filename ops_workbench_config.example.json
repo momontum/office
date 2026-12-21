@@ -1,0 +1,14 @@
+{
+  "host": "127.0.0.1",
+  "port": 8765,
+  "db_path": "ops_ledger.sqlite3",
+  "minimize_to_tray_on_close": true,
+  "autostart_enabled": false,
+  "custom_ledger_fields": [
+    "安装高度",
+    "供电方式"
+  ],
+  "grafana_datasource_uid": "prometheus-ops",
+  "locale": "zh-CN",
+  "theme": "light"
+}

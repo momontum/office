@@ -1,0 +1,354 @@
+"""P219 + P227 + P234: momontum/office Windows 10 x64 全功能桌面工作台（含系统托盘、开机自启与配置持久化）"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import threading
+import webbrowser
+from typing import Optional
+
+from admin_auth import AdminAuthManager
+from desktop.app_config import ConfigStore, WorkbenchConfig
+from desktop.win_autostart import AutoStartManager
+from mcp_http_server import OpsGovernanceHttpServer, OpsRepository
+from security_headers import SecurityPolicy
+
+
+def start_embedded_server(
+    *,
+    host: str = "127.0.0.1",
+    port: int = 8765,
+    db_path: str = "ops_ledger.sqlite3",
+    seed_demo: bool = True,
+    tls_cert_path: Optional[str] = None,
+    tls_key_path: Optional[str] = None,
+) -> tuple[OpsGovernanceHttpServer, OpsRepository, threading.Thread]:
+    repo = OpsRepository(db_path)
+    if seed_demo:
+        repo.seed_demo_data()
+    server = OpsGovernanceHttpServer((host, port), repo=repo, policy=SecurityPolicy(), tls_cert_path=tls_cert_path, tls_key_path=tls_key_path)
+    thread = threading.Thread(target=server.serve_forever, name="ops-governance-http", daemon=True)
+    thread.start()
+    return server, repo, thread
+
+
+def launch_desktop_gui(
+    base_url: str,
+    cfg_store: ConfigStore,
+    cfg: WorkbenchConfig,
+    *,
+    auth: AdminAuthManager,
+    start_minimized: bool = False,
+) -> int:
+    from PySide6.QtGui import QAction
+    from PySide6.QtWidgets import (
+        QApplication,
+        QCheckBox,
+        QDialog,
+        QFileDialog,
+        QHBoxLayout,
+        QInputDialog,
+        QLineEdit,
+        QLabel,
+        QMainWindow,
+        QMenu,
+        QMessageBox,
+        QPushButton,
+        QStyle,
+        QSystemTrayIcon,
+        QTabWidget,
+        QTextEdit,
+        QVBoxLayout,
+        QWidget,
+    )
+
+    from desktop.ops_dashboard_widgets import (
+        AdminLoginDialog,
+        CameraLedgerWidget,
+        FederationAndAlertsWidget,
+        NotificationAndBackupWidget,
+        OpsKnowledgeBaseWidget,
+        PatrolAndTicketsWidget,
+        ComplianceAndRulesWidget,
+        OncallAndFirmwareWidget,
+        ShiftHandoverWidget,
+        OpsWorkbenchController,
+        Top5InfraredHotspotCard,
+    )
+
+    app = QApplication(sys.argv)
+    while not auth.list_users():
+        password, ok = QInputDialog.getText(
+            None, "首次启动", "请设置本机 admin 密码（至少 12 个字符）", QLineEdit.Password
+        )
+        if not ok:
+            return 0
+        repeat, ok = QInputDialog.getText(None, "首次启动", "请再次输入密码", QLineEdit.Password)
+        if not ok:
+            return 0
+        try:
+            if password != repeat:
+                raise ValueError("两次输入不一致")
+            auth.initialize_admin(password)
+        except ValueError as exc:
+            QMessageBox.warning(None, "无法初始化", str(exc))
+        finally:
+            del password, repeat
+    app.setQuitOnLastWindowClosed(False)
+    controller = OpsWorkbenchController(base_url)
+    autostart = AutoStartManager()
+
+    class OpsMainWindow(QMainWindow):
+        def __init__(self) -> None:
+            super().__init__()
+            self._force_quit = False
+
+        def force_quit(self) -> None:
+            self._force_quit = True
+            self.close()
+            app.quit()
+
+        def closeEvent(self, event) -> None:  # type: ignore[override]
+            if not self._force_quit and cfg.minimize_to_tray_on_close and QSystemTrayIcon.isSystemTrayAvailable():
+                event.ignore()
+                self.hide()
+                tray.showMessage(
+                    "momontum/office 运维工作台",
+                    f"已最小化至系统托盘，局域网只读治理与 MCP 服务仍在 {base_url} 运行。",
+                    QSystemTrayIcon.Information,
+                    2500,
+                )
+            else:
+                event.accept()
+
+    window = OpsMainWindow()
+    window.setWindowTitle("momontum/office 运维辅助工作台 (v5.7.0)")
+    window.resize(1140, 740)
+
+    root = QWidget()
+    root_layout = QVBoxLayout(root)
+
+    # 顶部工具条：服务地址 + 开机自启勾选 + 管理员登录态 + 一键脱敏热备
+    top_bar = QHBoxLayout()
+    lbl_srv = QLabel(f"治理/MCP 服务: {base_url}")
+    chk_autostart = QCheckBox("开机自启(最小化到托盘)")
+    chk_autostart.setChecked(autostart.is_enabled() or cfg.autostart_enabled)
+    lbl_auth = QLabel("当前身份: 只读访客")
+    lbl_auth.setStyleSheet("color: #455A64; font-weight: bold;")
+    btn_auth = QPushButton("管理员登录")
+    btn_web = QPushButton("打开 Web 只读大盘")
+    btn_backup = QPushButton("导出脱敏热备 ZIP")
+    btn_support = QPushButton("一键诊断支持包")
+    top_bar.addWidget(lbl_srv)
+    top_bar.addStretch()
+    top_bar.addWidget(chk_autostart)
+    top_bar.addWidget(lbl_auth)
+    top_bar.addWidget(btn_auth)
+    top_bar.addWidget(btn_web)
+    top_bar.addWidget(btn_backup)
+    top_bar.addWidget(btn_support)
+    root_layout.addLayout(top_bar)
+
+    def _toggle_autostart(checked: bool) -> None:
+        if checked:
+            autostart.enable(minimized_to_tray=True, host=cfg.host, port=cfg.port)
+        else:
+            autostart.disable()
+        cfg.autostart_enabled = checked
+        cfg_store.save(cfg)
+
+    def _refresh_auth_label() -> None:
+        if controller.is_admin_authenticated:
+            lbl_auth.setText(f"当前身份: 管理员 ({controller.logged_in_user})")
+            lbl_auth.setStyleSheet("color: #2E7D32; font-weight: bold;")
+            btn_auth.setText("退出管理员")
+        else:
+            lbl_auth.setText("当前身份: 只读访客")
+            lbl_auth.setStyleSheet("color: #455A64; font-weight: bold;")
+            btn_auth.setText("管理员登录")
+
+    def _toggle_auth() -> None:
+        if controller.is_admin_authenticated:
+            controller.admin_logout()
+            _refresh_auth_label()
+        else:
+            if AdminLoginDialog(controller, window).exec() == QDialog.Accepted:
+                _refresh_auth_label()
+
+    def _export_backup() -> None:
+        if not controller.is_admin_authenticated:
+            if AdminLoginDialog(controller, window).exec() != QDialog.Accepted:
+                return
+            _refresh_auth_label()
+        out_path, _ = QFileDialog.getSaveFileName(window, "保存 SQLite 脱敏备份包", "ops_sanitized_backup.zip", "ZIP (*.zip)")
+        if not out_path:
+            return
+        res = controller.export_sanitized_backup(out_path, mask_ips=True)
+        if res.get("ok"):
+            QMessageBox.information(window, "热备完成", f"文件: {out_path}\nSHA-256: {res.get('sha256', '')}")
+        else:
+            QMessageBox.warning(window, "导出失败", json.dumps(res, ensure_ascii=False))
+
+    chk_autostart.toggled.connect(_toggle_autostart)
+    btn_auth.clicked.connect(_toggle_auth)
+    btn_web.clicked.connect(lambda: webbrowser.open(f"{base_url}/dashboard"))
+    def _export_support() -> None:
+        if not controller.is_admin_authenticated:
+            if AdminLoginDialog(controller, window).exec() != QDialog.Accepted:
+                return
+            _refresh_auth_label()
+        out_p, _ = QFileDialog.getSaveFileName(window, "保存诊断支持包", "ops_support_bundle.zip", "ZIP (*.zip)")
+        if not out_p:
+            return
+        res = controller.export_support_bundle(out_p)
+        if res.get("ok"):
+            QMessageBox.information(window, "支持包已生成", f"路径: {out_p}\nSHA-256: {res.get('sha256', '')}")
+        else:
+            QMessageBox.warning(window, "生成失败", json.dumps(res, ensure_ascii=False))
+
+    btn_backup.clicked.connect(_export_backup)
+    btn_support.clicked.connect(_export_support)
+
+    tabs = QTabWidget()
+    ir_card = Top5InfraredHotspotCard(controller)
+    ir_card.refresh_data()
+    tabs.addTab(ir_card, "红外测温 Top-5 热点")
+
+    cam_tab = CameraLedgerWidget(controller)
+    cam_tab.refresh_table()
+    tabs.addTab(cam_tab, "摄像头台账管理")
+
+    kb_tab = OpsKnowledgeBaseWidget(controller)
+    kb_tab.refresh_table()
+    tabs.addTab(kb_tab, "运维知识库")
+
+    diag_tab = QWidget()
+    diag_layout = QVBoxLayout(diag_tab)
+    diag_bar = QHBoxLayout()
+    btn_diag_passive = QPushButton("快速抓图诊断（被动）")
+    btn_diag_active = QPushButton("全量抓图诊断（主动 TCP 探口）")
+    diag_bar.addWidget(btn_diag_passive)
+    diag_bar.addWidget(btn_diag_active)
+    diag_bar.addStretch()
+    diag_output = QTextEdit()
+    diag_output.setReadOnly(True)
+    diag_layout.addLayout(diag_bar)
+    diag_layout.addWidget(diag_output)
+
+    def _run_diag(active: bool) -> None:
+        try:
+            data = controller.run_capture_diagnostics(active_probe=active)
+            diag_output.setPlainText(json.dumps(data, ensure_ascii=False, indent=2))
+        except Exception as exc:
+            QMessageBox.warning(window, "诊断失败", str(exc))
+
+    btn_diag_passive.clicked.connect(lambda: _run_diag(False))
+    btn_diag_active.clicked.connect(lambda: _run_diag(True))
+    tabs.addTab(diag_tab, "抓图故障诊断")
+
+    fed_tab = FederationAndAlertsWidget(controller)
+    fed_tab.refresh_all()
+    tabs.addTab(fed_tab, "实时告警与多节点联邦")
+
+    patrol_tab = PatrolAndTicketsWidget(controller)
+    patrol_tab.refresh_all()
+    tabs.addTab(patrol_tab, "定时巡检与告警工单")
+
+    ntf_bak_tab = NotificationAndBackupWidget(controller)
+    ntf_bak_tab.refresh_all()
+    tabs.addTab(ntf_bak_tab, "外发通道与自动热备")
+
+    handover_tab = ShiftHandoverWidget(controller)
+    handover_tab.refresh_all()
+    tabs.addTab(handover_tab, "交接班与联邦同步")
+
+    compliance_tab = ComplianceAndRulesWidget(controller)
+    compliance_tab.refresh_all()
+    tabs.addTab(compliance_tab, "合规与字段规则")
+
+    oncall_fw_tab = OncallAndFirmwareWidget(controller)
+    oncall_fw_tab.refresh_all()
+    tabs.addTab(oncall_fw_tab, "值班排班与固件基线")
+
+    root_layout.addWidget(tabs)
+    window.setCentralWidget(root)
+
+    # 系统托盘图标与右键菜单
+    tray = QSystemTrayIcon(app.style().standardIcon(QStyle.SP_ComputerIcon), window)
+    tray_menu = QMenu()
+    act_show = QAction("显示主界面", window)
+    act_show.triggered.connect(lambda: (window.showNormal(), window.activateWindow()))
+    act_quit = QAction("彻底退出服务", window)
+    act_quit.triggered.connect(window.force_quit)
+    tray_menu.addAction(act_show)
+    tray_menu.addSeparator()
+    tray_menu.addAction(act_quit)
+    tray.setContextMenu(tray_menu)
+    tray.setToolTip(f"momontum/office ({base_url})")
+    tray.activated.connect(lambda reason: window.showNormal() if reason == QSystemTrayIcon.DoubleClick else None)
+    tray.show()
+
+    if not start_minimized:
+        window.show()
+    return app.exec()
+
+
+def main(argv: Optional[list[str]] = None) -> int:
+    parser = argparse.ArgumentParser(description="momontum/office Windows Ops Workbench & MCP Governance Server")
+    parser.add_argument("--config", default="ops_workbench_config.json", help="配置文件路径")
+    parser.add_argument("--host", default=None, help="监听地址（覆盖配置，局域网共享设 0.0.0.0）")
+    parser.add_argument("--port", type=int, default=None, help="监听端口（覆盖配置）")
+    parser.add_argument("--db", default=None, help="SQLite 数据库文件路径（覆盖配置）")
+    parser.add_argument("--init-admin", action="store_true", help="在空账号库中交互式设置管理员密码并退出")
+    parser.add_argument("--headless", action="store_true", help="仅运行局域网治理与 MCP 服务，不拉起 GUI")
+    parser.add_argument("--start-minimized", action="store_true", help="启动后直接隐藏至系统托盘")
+    parser.add_argument("--tls-cert", default=None, help="局域网 HTTPS 服务端证书 PEM 路径")
+    parser.add_argument("--tls-key", default=None, help="局域网 HTTPS 服务端私钥 PEM 路径")
+    args = parser.parse_args(argv)
+
+    cfg_store = ConfigStore(args.config)
+    cfg = cfg_store.load()
+    host = args.host or cfg.host
+    port = args.port if args.port is not None else cfg.port
+    db_path = args.db or cfg.db_path
+
+    if args.init_admin:
+        from getpass import getpass
+        repo = OpsRepository(db_path)
+        try:
+            auth = AdminAuthManager(db_conn=repo._conn, db_lock=repo._lock)
+            if auth.list_users():
+                parser.error("已有账号，无法重复初始化")
+            password = getpass("设置 admin 密码（至少 12 个字符）: ")
+            if password != getpass("再次输入密码: "):
+                parser.error("两次输入不一致")
+            auth.initialize_admin(password)
+            return 0
+        except ValueError as exc:
+            parser.error(str(exc))
+        finally:
+            repo.close()
+
+    server, repo, _ = start_embedded_server(host=host, port=port, db_path=db_path, seed_demo=True, tls_cert_path=args.tls_cert, tls_key_path=args.tls_key)
+    actual_host, actual_port = server.server_address
+    scheme = "https" if server.tls_enabled else "http"
+    base_url = f"{scheme}://{actual_host}:{actual_port}"
+    print(f"[momontum/office] Governance & MCP server listening at {base_url} (db={db_path})", flush=True)
+
+    try:
+        if args.headless:
+            threading.Event().wait()
+            return 0
+        return launch_desktop_gui(base_url, cfg_store, cfg, auth=server.auth, start_minimized=args.start_minimized)
+    except KeyboardInterrupt:
+        return 0
+    finally:
+        server.shutdown()
+        server.server_close()
+        repo.close()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

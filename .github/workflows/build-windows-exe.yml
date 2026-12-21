@@ -1,0 +1,81 @@
+name: Build Windows x64 Ops Workbench (.exe)
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-and-package:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install build & test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pytest pyinstaller PySide6
+
+      - name: Run regression tests and verify standalone startup
+        run: |
+          python -m pytest -q
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python scripts/verify_headless_launch.py
+
+      - name: Verify release inventory
+        run: |
+          python -c "import json, sys; from scripts.generate_release_manifest import verify_release_manifest as verify; result = verify('.', json.load(open('release_manifest.json', encoding='utf-8'))); print(result); sys.exit(not result['valid'])"
+
+      - name: Run performance baseline and offline checks
+        run: |
+          python scripts/generate_perf_baseline.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python scripts/run_all_tests_offline.py | Tee-Object -FilePath smoke_gate_report.json
+
+      - name: Upload Smoke Gate Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-gate-report-v5.7.0
+          path: smoke_gate_report.json
+
+      - name: Build Windows x64 Executable via PyInstaller
+        run: |
+          pyinstaller --clean --noconfirm packaging/momontum_office.spec
+
+      - name: Verify Built Windows Executable (--headless Live Launch)
+        shell: pwsh
+        run: |
+          ./scripts/verify_windows_exe.ps1 -ExePath dist/MomontumOpsWorkbench.exe -Port 18765
+
+      - name: Generate GA Release SHA-256 Manifest
+        run: |
+          python scripts/generate_release_manifest.py
+
+      - name: Upload GA Release Manifest & Checksums
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-manifest-v5.7.0
+          path: |
+            release_manifest.json
+            SHA256SUMS.txt
+
+      - name: Upload Windows Executable Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MomontumOpsWorkbench-win64-exe
+          path: dist/MomontumOpsWorkbench.exe

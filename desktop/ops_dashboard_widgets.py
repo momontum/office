@@ -1,0 +1,2247 @@
+"""P213 + P226: momontum/office Windows 10 x64 PySide6 全功能运维工作台组件与无头控制器"""
+from __future__ import annotations
+
+import json
+import os
+import urllib.error
+import urllib.parse
+import urllib.request
+from dataclasses import dataclass
+from typing import Any, Dict, List, Optional, Tuple
+
+
+@dataclass(frozen=True)
+class HotspotCardItem:
+    rank: int
+    camera_name: str
+    cabinet: str
+    max_temp_c: float
+    threshold_c: float
+    delta_c: float
+    severity: str  # normal | warning | critical
+
+
+class OpsWorkbenchController:
+    """纯 Python 控制器（无 GUI 依赖），封装全部桌面端与只读治理后台的 REST 交互。"""
+
+    def __init__(self, base_url: str = "http://127.0.0.1:8765") -> None:
+        self.base_url = base_url.rstrip("/")
+        self.bearer_token: Optional[str] = None
+        self.logged_in_user: Optional[str] = None
+        self.logged_in_role: Optional[str] = None
+
+    def _call(
+        self,
+        path: str,
+        *,
+        method: str = "GET",
+        raw_body: Optional[bytes] = None,
+        content_type: str = "application/json",
+    ) -> Tuple[int, Dict[str, str], bytes]:
+        headers: Dict[str, str] = {}
+        if raw_body is not None:
+            headers["Content-Type"] = content_type
+        if self.bearer_token:
+            headers["Authorization"] = f"Bearer {self.bearer_token}"
+        req = urllib.request.Request(f"{self.base_url}{path}", data=raw_body, headers=headers, method=method)
+        try:
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                return resp.status, {k.lower(): v for k, v in resp.headers.items()}, resp.read()
+        except urllib.error.HTTPError as err:
+            return err.code, {k.lower(): v for k, v in err.headers.items()}, err.read()
+
+    def _call_json(
+        self,
+        path: str,
+        *,
+        method: str = "GET",
+        payload: Optional[Dict[str, Any]] = None,
+    ) -> Tuple[int, Dict[str, Any]]:
+        raw = json.dumps(payload).encode("utf-8") if payload is not None else None
+        code, _, resp_raw = self._call(path, method=method, raw_body=raw)
+        data = json.loads(resp_raw.decode("utf-8")) if resp_raw else {}
+        data["http_status"] = code
+        return code, data
+
+    # ---------- 管理员鉴权 ----------
+
+    def admin_login(self, username: str, password: str) -> bool:
+        code, data = self._call_json(
+            "/api/v1/auth/login",
+            method="POST",
+            payload={"username": username, "password": password},
+        )
+        if code == 200 and data.get("access_token"):
+            self.bearer_token = data["access_token"]
+            self.logged_in_user = data.get("username", username)
+            self.logged_in_role = data.get("role", "admin")
+            return True
+        return False
+
+    def admin_logout(self) -> bool:
+        if not self.bearer_token:
+            return False
+        code, data = self._call_json("/api/v1/auth/logout", method="POST")
+        self.bearer_token = None
+        self.logged_in_user = None
+        self.logged_in_role = None
+        return code == 200 and bool(data.get("ok"))
+
+    @property
+    def is_admin_authenticated(self) -> bool:
+        return bool(self.bearer_token)
+
+    # ---------- 红外测温与可观测性 ----------
+
+    def fetch_top5_hotspot_cards(self) -> List[HotspotCardItem]:
+        code, data = self._call_json("/api/v1/ir/hotspots?limit=5")
+        if code != 200:
+            raise RuntimeError(f"Failed to fetch IR hotspots: HTTP {code}")
+        items = data.get("items", [])
+        cards: List[HotspotCardItem] = []
+        for idx, item in enumerate(items, start=1):
+            temp = float(item["max_temp_c"])
+            thresh = float(item["threshold_c"])
+            delta = round(temp - thresh, 2)
+            sev = "critical" if delta >= 10.0 else ("warning" if delta >= 0.0 else "normal")
+            cards.append(
+                HotspotCardItem(
+                    rank=idx,
+                    camera_name=str(item["camera_name"]),
+                    cabinet=str(item["cabinet"]),
+                    max_temp_c=temp,
+                    threshold_c=thresh,
+                    delta_c=delta,
+                    severity=sev,
+                )
+            )
+        return cards
+
+    def export_observability_bundle(self, output_dir: str, datasource_uid: str = "prometheus-ops") -> Dict[str, str]:
+        os.makedirs(output_dir, exist_ok=True)
+        code_am, _, raw_am = self._call("/api/v1/ir/alertmanager-rules")
+        code_gf, _, raw_gf = self._call(f"/api/v1/ir/grafana-dashboard?datasource_uid={urllib.parse.quote(datasource_uid)}")
+        if code_am != 200 or code_gf != 200:
+            raise RuntimeError(f"Observability export failed: am={code_am}, grafana={code_gf}")
+
+        am_path = os.path.join(output_dir, "ir_alertmanager_rules.yml")
+        gf_path = os.path.join(output_dir, "ir_grafana_dashboard.json")
+        with open(am_path, "wb") as f:
+            f.write(raw_am)
+        with open(gf_path, "w", encoding="utf-8") as f:
+            json.dump(json.loads(raw_gf.decode("utf-8")), f, ensure_ascii=False, indent=2)
+        return {"alertmanager_yaml": am_path, "grafana_json": gf_path}
+
+    def run_capture_diagnostics(self, active_probe: bool = False) -> Dict[str, Any]:
+        flag = "1" if active_probe else "0"
+        _, data = self._call_json(f"/api/v1/ir/capture-diagnostics?active_probe={flag}")
+        return data
+
+    # ---------- 摄像头台账 CRUD 与模板/批量导入 ----------
+
+    def list_cameras(self, cabinet: Optional[str] = None, status: Optional[str] = None) -> List[Dict[str, Any]]:
+        params: List[str] = []
+        if cabinet:
+            params.append(f"cabinet={urllib.parse.quote(cabinet)}")
+        if status:
+            params.append(f"status={urllib.parse.quote(status)}")
+        qs = ("?" + "&".join(params)) if params else ""
+        code, data = self._call_json(f"/api/v1/cameras{qs}")
+        if code != 200:
+            raise RuntimeError(f"Failed to list cameras: HTTP {code}")
+        return list(data.get("items", []))
+
+    def create_camera(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        _, data = self._call_json("/api/v1/cameras", method="POST", payload=payload)
+        return data
+
+    def update_camera(self, camera_id: int, payload: Dict[str, Any]) -> Dict[str, Any]:
+        _, data = self._call_json(f"/api/v1/cameras/{camera_id}", method="PUT", payload=payload)
+        return data
+
+    def delete_camera(self, camera_id: int) -> Dict[str, Any]:
+        _, data = self._call_json(f"/api/v1/cameras/{camera_id}", method="DELETE")
+        return data
+
+    def download_ledger_template(self, output_path: str, custom_fields: Optional[List[str]] = None) -> str:
+        qs = ""
+        if custom_fields:
+            qs = "?custom_fields=" + urllib.parse.quote(",".join(custom_fields))
+        code, _, raw = self._call(f"/api/v1/cameras/export/template{qs}")
+        if code != 200:
+            raise RuntimeError(f"Template export failed: HTTP {code}")
+        with open(output_path, "wb") as f:
+            f.write(raw)
+        return output_path
+
+    def import_ledger_csv(self, csv_path: str, *, commit: bool = False, mode: str = "insert_only") -> Dict[str, Any]:
+        with open(csv_path, "rb") as f:
+            raw = f.read()
+        endpoint = "/api/v1/cameras/import/commit" if commit else "/api/v1/cameras/import/preview"
+        code, _, resp_raw = self._call(
+            f"{endpoint}?mode={urllib.parse.quote(mode)}",
+            method="POST",
+            raw_body=raw,
+            content_type="text/csv; charset=utf-8",
+        )
+        data = json.loads(resp_raw.decode("utf-8"))
+        data["http_status"] = code
+        return data
+
+    # ---------- 运维知识库 CRUD ----------
+
+    def list_kb_articles(self, keyword: str = "") -> List[Dict[str, Any]]:
+        qs = f"?q={urllib.parse.quote(keyword)}" if keyword else ""
+        code, data = self._call_json(f"/api/v1/kb/articles{qs}")
+        if code != 200:
+            raise RuntimeError(f"Failed to list KB articles: HTTP {code}")
+        return list(data.get("items", []))
+
+    def create_kb_article(self, symptom: str, solution: str, category: str = "camera") -> Dict[str, Any]:
+        _, data = self._call_json(
+            "/api/v1/kb/articles",
+            method="POST",
+            payload={"symptom": symptom, "solution": solution, "category": category},
+        )
+        return data
+
+    def update_kb_article(self, article_id: int, payload: Dict[str, Any]) -> Dict[str, Any]:
+        _, data = self._call_json(f"/api/v1/kb/articles/{article_id}", method="PUT", payload=payload)
+        return data
+
+    def archive_kb_article(self, article_id: int) -> Dict[str, Any]:
+        _, data = self._call_json(f"/api/v1/kb/articles/{article_id}", method="DELETE")
+        return data
+
+    # ---------- v2.6.0 实时告警、工业抓图触发与多节点联邦巡检 ----------
+
+    def list_recent_alerts(self, limit: int = 20) -> List[Dict[str, Any]]:
+        code, data = self._call_json(f"/api/v1/events/recent?limit={limit}")
+        if code != 200:
+            raise RuntimeError(f"Failed to fetch recent alerts: HTTP {code}")
+        return list(data.get("items", []))
+
+    def run_ir_capture(
+        self,
+        camera_id: int,
+        *,
+        driver: str = "simulated",
+        simulate_mode: str = "normal",
+        simulate_temp_c: Optional[float] = None,
+    ) -> Dict[str, Any]:
+        payload: Dict[str, Any] = {
+            "camera_id": camera_id,
+            "driver": driver,
+            "simulate_mode": simulate_mode,
+        }
+        if simulate_temp_c is not None:
+            payload["simulate_temp_c"] = simulate_temp_c
+        _, data = self._call_json("/api/v1/ir/capture/run", method="POST", payload=payload)
+        return data
+
+    def list_federation_nodes(self) -> List[Dict[str, Any]]:
+        code, data = self._call_json("/api/v1/federation/nodes")
+        if code != 200:
+            raise RuntimeError(f"Failed to list federation nodes: HTTP {code}")
+        return list(data.get("items", []))
+
+    def register_federation_node(self, node_name: str, base_url: str, region: str = "武汉") -> Dict[str, Any]:
+        _, data = self._call_json(
+            "/api/v1/federation/nodes",
+            method="POST",
+            payload={"node_name": node_name, "base_url": base_url, "region": region},
+        )
+        return data
+
+    def delete_federation_node(self, node_id: int) -> Dict[str, Any]:
+        _, data = self._call_json(f"/api/v1/federation/nodes/{node_id}", method="DELETE")
+        return data
+
+    def fetch_federation_summary(self) -> Dict[str, Any]:
+        code, data = self._call_json("/api/v1/federation/summary")
+        if code != 200:
+            raise RuntimeError(f"Failed to fetch federation summary: HTTP {code}")
+        return data
+
+    # ---------- v2.7.0 定时巡检日报与 Alertmanager 告警工单 ----------
+
+    def trigger_patrol_run(self, *, driver: str = "simulated", simulate_mode: str = "normal") -> Dict[str, Any]:
+        _, data = self._call_json(
+            "/api/v1/patrol/run",
+            method="POST",
+            payload={"driver": driver, "simulate_mode": simulate_mode},
+        )
+        return data
+
+    def list_patrol_runs(self, limit: int = 20) -> Dict[str, Any]:
+        code, data = self._call_json(f"/api/v1/patrol/runs?limit={limit}")
+        if code != 200:
+            raise RuntimeError(f"Failed to list patrol runs: HTTP {code}")
+        return data
+
+    def export_patrol_report(self, run_id: int, output_path: str, *, fmt: str = "markdown") -> str:
+        code, _, raw = self._call(f"/api/v1/patrol/runs/{run_id}/report?format={urllib.parse.quote(fmt)}")
+        if code != 200:
+            raise RuntimeError(f"Failed to export patrol report: HTTP {code}")
+        with open(output_path, "wb") as f:
+            f.write(raw)
+        return output_path
+
+    def list_alert_tickets(self, status: Optional[str] = None) -> List[Dict[str, Any]]:
+        qs = f"?status={urllib.parse.quote(status)}" if status else ""
+        code, data = self._call_json(f"/api/v1/alerts/tickets{qs}")
+        if code != 200:
+            raise RuntimeError(f"Failed to list alert tickets: HTTP {code}")
+        return list(data.get("items", []))
+
+    def ack_alert_ticket(self, ticket_id: int, *, action: str = "ack", note: str = "") -> Dict[str, Any]:
+        _, data = self._call_json(
+            f"/api/v1/alerts/tickets/{ticket_id}/ack",
+            method="POST",
+            payload={"action": action, "note": note},
+        )
+        return data
+
+    def create_alert_silence(self, *, alertname: str = "", cabinet: str = "", duration_minutes: int = 60, reason: str = "") -> Dict[str, Any]:
+        _, data = self._call_json(
+            "/api/v1/alerts/silences",
+            method="POST",
+            payload={
+                "alertname": alertname,
+                "cabinet": cabinet,
+                "duration_minutes": duration_minutes,
+                "reason": reason,
+            },
+        )
+        return data
+
+    def delete_alert_silence(self, silence_id: int) -> Dict[str, Any]:
+        _, data = self._call_json(f"/api/v1/alerts/silences/{silence_id}", method="DELETE")
+        return data
+
+    def get_retention_status(self) -> Dict[str, Any]:
+        code, data = self._call_json("/api/v1/storage/retention/status")
+        if code != 200:
+            raise RuntimeError(f"Failed to fetch retention status: HTTP {code}")
+        return data
+
+    def run_retention_cleanup(
+        self,
+        *,
+        dry_run: bool = False,
+        max_snapshot_age_days: int = 14,
+        max_snapshot_mb: float = 512.0,
+        max_patrol_runs: int = 200,
+    ) -> Dict[str, Any]:
+        _, data = self._call_json(
+            "/api/v1/storage/retention/cleanup",
+            method="POST",
+            payload={
+                "dry_run": dry_run,
+                "max_snapshot_age_days": max_snapshot_age_days,
+                "max_snapshot_mb": max_snapshot_mb,
+                "max_patrol_runs": max_patrol_runs,
+            },
+        )
+        return data
+
+    # ---------- v2.9.0 自动化 Runbook 与离线加密同步 ----------
+
+    def execute_runbook(
+        self,
+        *,
+        camera_id: Optional[int] = None,
+        ticket_id: Optional[int] = None,
+        run_capture_verify: bool = True,
+        simulate_mode: str = "normal",
+    ) -> Dict[str, Any]:
+        payload: Dict[str, Any] = {"run_capture_verify": run_capture_verify, "simulate_mode": simulate_mode}
+        if camera_id is not None:
+            payload["camera_id"] = camera_id
+        if ticket_id is not None:
+            payload["ticket_id"] = ticket_id
+        _, data = self._call_json("/api/v1/runbooks/execute", method="POST", payload=payload)
+        return data
+
+    def list_runbook_executions(self, limit: int = 20) -> List[Dict[str, Any]]:
+        code, data = self._call_json(f"/api/v1/runbooks/executions?limit={limit}")
+        if code != 200:
+            raise RuntimeError(f"Failed to list runbook executions: HTTP {code}")
+        return list(data.get("items", []))
+
+    def export_encrypted_sync(self, output_path: str, *, passphrase: str, source_node: str = "momontum-office") -> Dict[str, Any]:
+        raw = json.dumps({"passphrase": passphrase, "source_node": source_node}).encode("utf-8")
+        code, hdrs, resp_raw = self._call("/api/v1/sync/export", method="POST", raw_body=raw)
+        if code != 200:
+            err = json.loads(resp_raw.decode("utf-8")) if resp_raw else {}
+            err["http_status"] = code
+            return err
+        with open(output_path, "wb") as f:
+            f.write(resp_raw)
+        return {"ok": True, "http_status": code, "path": output_path, "size_bytes": len(resp_raw), "sha256": hdrs.get("x-sync-sha256", "")}
+
+    def import_encrypted_sync(self, bundle_path: str, *, passphrase: str, dry_run: bool = False) -> Dict[str, Any]:
+        with open(bundle_path, "rb") as f:
+            raw = f.read()
+        qs = "?dry_run=1" if dry_run else "?dry_run=0"
+        headers = {"Content-Type": "application/octet-stream", "X-Sync-Passphrase": passphrase}
+        if self.bearer_token:
+            headers["Authorization"] = f"Bearer {self.bearer_token}"
+        req = urllib.request.Request(f"{self.base_url}/api/v1/sync/import{qs}", data=raw, headers=headers, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=8) as r:
+                d = json.loads(r.read().decode("utf-8"))
+                d["http_status"] = r.status
+                return d
+        except urllib.error.HTTPError as err:
+            d = json.loads(err.read().decode("utf-8"))
+            d["http_status"] = err.code
+            return d
+
+    # ---------- v3.0.0 RBAC、全站体检与一键诊断支持包 ----------
+
+    def get_auth_me(self) -> Dict[str, Any]:
+        _, data = self._call_json("/api/v1/auth/me")
+        return data
+
+    def upsert_rbac_user(self, username: str, password: str, role: str) -> Dict[str, Any]:
+        _, data = self._call_json(
+            "/api/v1/auth/users",
+            method="POST",
+            payload={"username": username, "password": password, "role": role},
+        )
+        return data
+
+    def get_site_health_check(self) -> Dict[str, Any]:
+        code, data = self._call_json("/api/v1/diagnostics/health-check")
+        if code != 200:
+            raise RuntimeError(f"Health check failed: HTTP {code}")
+        return data
+
+    def export_support_bundle(self, output_zip_path: str) -> Dict[str, Any]:
+        code, hdrs, raw = self._call("/api/v1/diagnostics/support-bundle", method="POST")
+        if code != 200:
+            err = json.loads(raw.decode("utf-8")) if raw else {}
+            err["http_status"] = code
+            return err
+        with open(output_zip_path, "wb") as f:
+            f.write(raw)
+        return {
+            "ok": True,
+            "http_status": code,
+            "path": output_zip_path,
+            "size_bytes": len(raw),
+            "sha256": hdrs.get("x-support-bundle-sha256", ""),
+        }
+
+    def unlock_rbac_user(self, username: str) -> Dict[str, Any]:
+        _, data = self._call_json("/api/v1/auth/unlock", method="POST", payload={"username": username})
+        return data
+
+    def get_mcp_capabilities(self) -> Dict[str, Any]:
+        code, data = self._call_json("/api/v1/mcp/capabilities")
+        if code != 200:
+            raise RuntimeError(f"MCP capabilities fetch failed: HTTP {code}")
+        return data
+
+    # ---------- v3.2.0 审计日志 CSV 导出与定时巡检热配置 ----------
+
+    def export_audit_logs_csv(self, output_path: str, *, actor: Optional[str] = None, action: Optional[str] = None) -> str:
+        params: List[str] = []
+        if actor:
+            params.append(f"actor={urllib.parse.quote(actor)}")
+        if action:
+            params.append(f"action={urllib.parse.quote(action)}")
+        qs = ("?" + "&".join(params)) if params else ""
+        code, _, raw = self._call(f"/api/v1/governance/audit-logs/export{qs}")
+        if code != 200:
+            raise RuntimeError(f"Audit log export failed: HTTP {code}")
+        with open(output_path, "wb") as f:
+            f.write(raw)
+        return output_path
+
+    def get_patrol_scheduler(self) -> Dict[str, Any]:
+        code, data = self._call_json("/api/v1/patrol/scheduler")
+        if code != 200:
+            raise RuntimeError(f"Failed to query patrol scheduler: HTTP {code}")
+        return data
+
+    def configure_patrol_scheduler(
+        self,
+        *,
+        enabled: Optional[bool] = None,
+        interval_sec: Optional[float] = None,
+        default_driver: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        payload: Dict[str, Any] = {}
+        if enabled is not None:
+            payload["enabled"] = enabled
+        if interval_sec is not None:
+            payload["interval_sec"] = interval_sec
+        if default_driver is not None:
+            payload["default_driver"] = default_driver
+        _, data = self._call_json("/api/v1/patrol/scheduler", method="POST", payload=payload)
+        return data
+
+    # ---------- v3.3.0 企业 IM 外发通道与定时自动热备调度 ----------
+
+    def list_notification_channels(self) -> List[Dict[str, Any]]:
+        code, data = self._call_json("/api/v1/notifications/channels")
+        if code != 200:
+            raise RuntimeError(f"List notification channels failed: HTTP {code}")
+        return list(data.get("items", []))
+
+    def upsert_notification_channel(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        _, data = self._call_json("/api/v1/notifications/channels", method="POST", payload=payload)
+        return data
+
+    def delete_notification_channel(self, channel_id: int) -> Dict[str, Any]:
+        _, data = self._call_json(f"/api/v1/notifications/channels/{channel_id}", method="DELETE")
+        return data
+
+    def trigger_notification_test(self, payload: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        _, data = self._call_json("/api/v1/notifications/test", method="POST", payload=payload or {})
+        return data
+
+    def list_notification_outbox(self, status: Optional[str] = None) -> List[Dict[str, Any]]:
+        qs = f"?status={urllib.parse.quote(status)}" if status else ""
+        code, data = self._call_json(f"/api/v1/notifications/outbox{qs}")
+        if code != 200:
+            raise RuntimeError(f"List notification outbox failed: HTTP {code}")
+        return list(data.get("items", []))
+
+    def get_backup_scheduler(self) -> Dict[str, Any]:
+        code, data = self._call_json("/api/v1/backup/scheduler")
+        if code != 200:
+            raise RuntimeError(f"Query backup scheduler failed: HTTP {code}")
+        return data
+
+    def configure_backup_scheduler(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        _, data = self._call_json("/api/v1/backup/scheduler", method="POST", payload=payload)
+        return data
+
+    # ---------- v3.4.0 告警自动桥接与 Excel/CSV 批量报表导出 ----------
+
+    def get_notification_bridge(self) -> Dict[str, Any]:
+        code, data = self._call_json("/api/v1/notifications/bridge")
+        if code != 200:
+            raise RuntimeError(f"Query notification bridge failed: HTTP {code}")
+        return data
+
+    def configure_notification_bridge(self, *, enabled: Optional[bool] = None, min_severity: Optional[str] = None) -> Dict[str, Any]:
+        payload: Dict[str, Any] = {}
+        if enabled is not None:
+            payload["enabled"] = enabled
+        if min_severity is not None:
+            payload["min_severity"] = min_severity
+        _, data = self._call_json("/api/v1/notifications/bridge", method="POST", payload=payload)
+        return data
+
+    def export_cameras_csv(self, output_path: str, *, cabinet: Optional[str] = None, status: Optional[str] = None) -> str:
+        params: List[str] = []
+        if cabinet:
+            params.append(f"cabinet={urllib.parse.quote(cabinet)}")
+        if status:
+            params.append(f"status={urllib.parse.quote(status)}")
+        qs = ("?" + "&".join(params)) if params else ""
+        code, _, raw = self._call(f"/api/v1/cameras/export/csv{qs}")
+        if code != 200:
+            raise RuntimeError(f"Camera CSV export failed: HTTP {code}")
+        with open(output_path, "wb") as f:
+            f.write(raw)
+        return output_path
+
+    def export_ir_hotspots_csv(self, output_path: str, *, alerts_only: bool = False) -> str:
+        qs = "?alerts_only=1" if alerts_only else ""
+        code, _, raw = self._call(f"/api/v1/ir/hotspots/export/csv{qs}")
+        if code != 200:
+            raise RuntimeError(f"IR hotspots CSV export failed: HTTP {code}")
+        with open(output_path, "wb") as f:
+            f.write(raw)
+        return output_path
+
+    def fetch_cabinet_summary_report(self, *, fmt: str = "json") -> Any:
+        code, _, raw = self._call(f"/api/v1/reports/cabinet-summary?format={urllib.parse.quote(fmt)}")
+        if code != 200:
+            raise RuntimeError(f"Cabinet summary report failed: HTTP {code}")
+        if fmt == "json":
+            return json.loads(raw.decode("utf-8"))
+        return raw
+
+    # ---------- v3.5.0 温升趋势分析、巡检对比与系统预检 ----------
+
+    def get_ir_trends(self, rapid_rise_delta_c: float = 5.0) -> Dict[str, Any]:
+        code, data = self._call_json(f"/api/v1/ir/trends?rapid_rise_delta_c={rapid_rise_delta_c}")
+        if code != 200:
+            raise RuntimeError(f"IR trends failed: HTTP {code}")
+        return data
+
+    def compare_patrol_runs(self) -> Dict[str, Any]:
+        code, data = self._call_json("/api/v1/patrol/compare")
+        if code != 200:
+            raise RuntimeError(f"Patrol compare failed: HTTP {code}")
+        return data
+
+    def get_upgrade_preflight(self) -> Dict[str, Any]:
+        code, data = self._call_json("/api/v1/system/upgrade-preflight")
+        if code != 200:
+            raise RuntimeError(f"Upgrade preflight failed: HTTP {code}")
+        return data
+
+    def get_system_overview(self) -> Dict[str, Any]:
+        code, data = self._call_json("/api/v1/system/overview")
+        if code != 200:
+            raise RuntimeError(f"System overview failed: HTTP {code}")
+        return data
+
+    def get_runtime_config(self) -> Dict[str, Any]:
+        _, data = self._call_json("/api/v1/system/config")
+        return data
+
+    # ---------- v3.6.0 知识库相关性检索与计划检修窗口 ----------
+
+    def search_kb_ranked(self, query: str, *, category: str = "") -> Dict[str, Any]:
+        qs = f"?q={urllib.parse.quote(query)}" + (f"&category={urllib.parse.quote(category)}" if category else "")
+        code, data = self._call_json(f"/api/v1/kb/search/ranked{qs}")
+        if code != 200:
+            raise RuntimeError(f"KB ranked search failed: HTTP {code}")
+        return data
+
+    def list_maintenance_windows(self, status: Optional[str] = None) -> List[Dict[str, Any]]:
+        qs = f"?status={urllib.parse.quote(status)}" if status else ""
+        code, data = self._call_json(f"/api/v1/maintenance/windows{qs}")
+        if code != 200:
+            raise RuntimeError(f"List maintenance windows failed: HTTP {code}")
+        return list(data.get("items", []))
+
+    def create_maintenance_window(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        _, data = self._call_json("/api/v1/maintenance/windows", method="POST", payload=payload)
+        return data
+
+    def complete_maintenance_window(self, window_id: int, *, note: str = "", revoke_silence: bool = True) -> Dict[str, Any]:
+        _, data = self._call_json(
+            f"/api/v1/maintenance/windows/{window_id}/complete",
+            method="POST",
+            payload={"note": note, "revoke_silence": revoke_silence},
+        )
+        return data
+
+    # ---------- v3.7.0 交接班日志、批量测活与双语/主题偏好 ----------
+
+    def list_shift_handovers(self) -> List[Dict[str, Any]]:
+        code, data = self._call_json("/api/v1/handovers")
+        if code != 200:
+            raise RuntimeError(f"List handovers failed: HTTP {code}")
+        return list(data.get("items", []))
+
+    def create_shift_handover(self, *, shift_name: str, incoming_actor: str, summary_note: str = "") -> Dict[str, Any]:
+        _, data = self._call_json(
+            "/api/v1/handovers",
+            method="POST",
+            payload={"shift_name": shift_name, "incoming_actor": incoming_actor, "summary_note": summary_note},
+        )
+        return data
+
+    def acknowledge_shift_handover(self, handover_id: int, *, note: str = "") -> Dict[str, Any]:
+        _, data = self._call_json(f"/api/v1/handovers/{handover_id}/ack", method="POST", payload={"note": note})
+        return data
+
+    def probe_cameras_batch(self, *, cabinet: Optional[str] = None, apply_status: bool = False) -> Dict[str, Any]:
+        payload: Dict[str, Any] = {"apply_status": apply_status}
+        if cabinet:
+            payload["cabinet"] = cabinet
+        _, data = self._call_json("/api/v1/cameras/probe-batch", method="POST", payload=payload)
+        return data
+
+    def update_ui_preferences(self, *, locale: Optional[str] = None, theme: Optional[str] = None, config_path: Optional[str] = None) -> Dict[str, Any]:
+        payload: Dict[str, Any] = {}
+        if locale is not None:
+            payload["locale"] = locale
+        if theme is not None:
+            payload["theme"] = theme
+        if config_path is not None:
+            payload["config_path"] = config_path
+        _, data = self._call_json("/api/v1/system/ui-preferences", method="POST", payload=payload)
+        return data
+
+    # ---------- v3.8.0 联邦周期同步与分卷备份 ----------
+
+    def get_federation_sync_status(self) -> Dict[str, Any]:
+        code, data = self._call_json("/api/v1/federation/sync")
+        if code != 200:
+            raise RuntimeError(f"Federation sync status failed: HTTP {code}")
+        return data
+
+    def configure_federation_sync(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        _, data = self._call_json("/api/v1/federation/sync", method="POST", payload=payload)
+        return data
+
+    def export_chunked_backup(self, output_path: str, *, chunk_size_kb: int = 64, mask_ips: bool = True) -> Dict[str, Any]:
+        raw = json.dumps({"chunk_size_kb": chunk_size_kb, "mask_ips": mask_ips}).encode("utf-8")
+        code, hdrs, resp_raw = self._call("/api/v1/backup/export-chunked", method="POST", raw_body=raw)
+        if code != 200:
+            err = json.loads(resp_raw.decode("utf-8")) if resp_raw else {}
+            err["http_status"] = code
+            return err
+        with open(output_path, "wb") as f:
+            f.write(resp_raw)
+        return {"ok": True, "http_status": code, "path": output_path, "parts": hdrs.get("x-part-count", "0"), "source_sha256": hdrs.get("x-source-sha256", "")}
+
+    def verify_chunked_backup(self, archive_path: str) -> Dict[str, Any]:
+        raw = open(archive_path, "rb").read()
+        code, _, resp_raw = self._call("/api/v1/backup/verify-chunked", method="POST", raw_body=raw, content_type="application/zip")
+        data = json.loads(resp_raw.decode("utf-8")) if resp_raw else {}
+        data["http_status"] = code
+        return data
+
+    # ---------- v3.9.0 同步差异预览、阈值模板与全量运维合集报告 ----------
+
+    def preview_encrypted_sync_diff(self, bundle_path: str, *, passphrase: str) -> Dict[str, Any]:
+        raw = open(bundle_path, "rb").read()
+        headers = {"Content-Type": "application/octet-stream", "X-Sync-Passphrase": passphrase}
+        if self.bearer_token:
+            headers["Authorization"] = f"Bearer {self.bearer_token}"
+        req = urllib.request.Request(f"{self.base_url}/api/v1/sync/diff-preview", data=raw, headers=headers, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=8) as r:
+                d = json.loads(r.read().decode("utf-8"))
+                d["http_status"] = r.status
+                return d
+        except urllib.error.HTTPError as err:
+            d = json.loads(err.read().decode("utf-8"))
+            d["http_status"] = err.code
+            return d
+
+    def list_thermal_profiles(self) -> Dict[str, Any]:
+        code, data = self._call_json("/api/v1/ir/profiles")
+        if code != 200:
+            raise RuntimeError(f"List thermal profiles failed: HTTP {code}")
+        return data
+
+    def apply_thermal_profile(self, profile_key: str, *, override_threshold_c: Optional[float] = None) -> Dict[str, Any]:
+        payload: Dict[str, Any] = {"profile_key": profile_key}
+        if override_threshold_c is not None:
+            payload["override_threshold_c"] = override_threshold_c
+        _, data = self._call_json("/api/v1/ir/profiles/apply", method="POST", payload=payload)
+        return data
+
+    def export_ops_digest_markdown(self, output_path: str) -> Dict[str, Any]:
+        code, _, raw = self._call("/api/v1/reports/ops-digest/export", method="POST")
+        if code != 200:
+            err = json.loads(raw.decode("utf-8")) if raw else {}
+            err["http_status"] = code
+            return err
+        with open(output_path, "wb") as f:
+            f.write(raw)
+        return {"ok": True, "http_status": code, "path": output_path, "size_bytes": len(raw)}
+
+    # ---------- v4.0.0 台账快照回滚与联邦冲突策略合并 ----------
+
+    def list_ledger_revisions(self, *, camera_id: Optional[int] = None) -> List[Dict[str, Any]]:
+        qs = f"?camera_id={camera_id}" if camera_id is not None else ""
+        code, data = self._call_json(f"/api/v1/cameras/revisions{qs}")
+        if code != 200:
+            raise RuntimeError(f"List revisions failed: HTTP {code}")
+        return list(data.get("items", []))
+
+    def rollback_ledger_revision(self, revision_id: int) -> Dict[str, Any]:
+        _, data = self._call_json(f"/api/v1/cameras/revisions/{revision_id}/rollback", method="POST")
+        return data
+
+    def merge_encrypted_sync(self, bundle_path: str, *, passphrase: str, strategy: str = "merge_prefer_online") -> Dict[str, Any]:
+        raw = open(bundle_path, "rb").read()
+        headers = {"Content-Type": "application/octet-stream", "X-Sync-Passphrase": passphrase}
+        if self.bearer_token:
+            headers["Authorization"] = f"Bearer {self.bearer_token}"
+        req = urllib.request.Request(
+            f"{self.base_url}/api/v1/sync/merge?strategy={urllib.parse.quote(strategy)}",
+            data=raw,
+            headers=headers,
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=8) as r:
+                d = json.loads(r.read().decode("utf-8"))
+                d["http_status"] = r.status
+                return d
+        except urllib.error.HTTPError as err:
+            d = json.loads(err.read().decode("utf-8"))
+            d["http_status"] = err.code
+            return d
+
+    def get_ops_digest_summary(self) -> Dict[str, Any]:
+        code, data = self._call_json("/api/v1/reports/ops-digest/summary")
+        if code != 200:
+            raise RuntimeError(f"Ops digest summary failed: HTTP {code}")
+        return data
+
+    # ---------- v4.1.0 同步预览会话、屏柜差异阈值与分卷续传 ----------
+
+    def create_sync_preview_session(self, bundle_path: str, *, passphrase: str) -> Dict[str, Any]:
+        import base64
+        raw = open(bundle_path, "rb").read()
+        headers = {"Content-Type": "application/octet-stream", "X-Sync-Passphrase": passphrase}
+        if self.bearer_token:
+            headers["Authorization"] = f"Bearer {self.bearer_token}"
+        req = urllib.request.Request(f"{self.base_url}/api/v1/sync/preview-sessions", data=raw, headers=headers, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=8) as r:
+                d = json.loads(r.read().decode("utf-8"))
+                d["http_status"] = r.status
+                return d
+        except urllib.error.HTTPError as err:
+            d = json.loads(err.read().decode("utf-8"))
+            d["http_status"] = err.code
+            return d
+
+    def list_sync_preview_sessions(self) -> List[Dict[str, Any]]:
+        code, data = self._call_json("/api/v1/sync/preview-sessions")
+        if code != 200:
+            raise RuntimeError(f"List sync previews failed: HTTP {code}")
+        return list(data.get("items", []))
+
+    def apply_sync_preview_session(self, preview_id: int, bundle_path: str, *, passphrase: str, strategy: str = "merge_prefer_online", allow_conflicts: bool = True) -> Dict[str, Any]:
+        raw = open(bundle_path, "rb").read()
+        flag = "1" if allow_conflicts else "0"
+        headers = {"Content-Type": "application/octet-stream", "X-Sync-Passphrase": passphrase}
+        if self.bearer_token:
+            headers["Authorization"] = f"Bearer {self.bearer_token}"
+        req = urllib.request.Request(
+            f"{self.base_url}/api/v1/sync/preview-sessions/{preview_id}/apply?strategy={urllib.parse.quote(strategy)}&allow_conflicts={flag}",
+            data=raw,
+            headers=headers,
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=8) as r:
+                d = json.loads(r.read().decode("utf-8"))
+                d["http_status"] = r.status
+                return d
+        except urllib.error.HTTPError as err:
+            d = json.loads(err.read().decode("utf-8"))
+            d["http_status"] = err.code
+            return d
+
+    def set_cabinet_threshold_override(self, cabinet: str, threshold_c: float, *, reason: str = "") -> Dict[str, Any]:
+        _, data = self._call_json(
+            "/api/v1/ir/profiles/cabinet-overrides",
+            method="POST",
+            payload={"cabinet": cabinet, "threshold_c": threshold_c, "reason": reason},
+        )
+        return data
+
+    def remove_cabinet_threshold_override(self, cabinet: str) -> Dict[str, Any]:
+        _, data = self._call_json(
+            "/api/v1/ir/profiles/cabinet-overrides",
+            method="POST",
+            payload={"cabinet": cabinet, "remove": True},
+        )
+        return data
+
+    def list_cabinet_threshold_overrides(self) -> List[Dict[str, Any]]:
+        code, data = self._call_json("/api/v1/ir/profiles/cabinet-overrides")
+        if code != 200:
+            raise RuntimeError(f"List cabinet overrides failed: HTTP {code}")
+        return list(data.get("items", []))
+
+    def resume_chunked_backup(self, archive_path: str, *, patch_parts: Optional[Dict[int, bytes]] = None, inspect_only: bool = False) -> Dict[str, Any]:
+        import base64
+        arc_b64 = base64.b64encode(open(archive_path, "rb").read()).decode("ascii")
+        patches_b64 = {str(k): base64.b64encode(v).decode("ascii") for k, v in (patch_parts or {}).items()}
+        _, data = self._call_json(
+            "/api/v1/backup/resume-chunked",
+            method="POST",
+            payload={"archive_b64": arc_b64, "patch_parts": patches_b64, "inspect_only": inspect_only},
+        )
+        return data
+
+    # ---------- v4.2.0 联邦主备评分、台账质量体检与托盘动作清单 ----------
+
+    def get_federation_failover_plan(self) -> Dict[str, Any]:
+        code, data = self._call_json("/api/v1/federation/failover-plan")
+        if code != 200:
+            raise RuntimeError(f"Failover plan failed: HTTP {code}")
+        return data
+
+    def get_ledger_quality_audit(self) -> Dict[str, Any]:
+        code, data = self._call_json("/api/v1/cameras/quality-audit")
+        if code != 200:
+            raise RuntimeError(f"Quality audit failed: HTTP {code}")
+        return data
+
+    def list_tray_actions(self) -> List[Dict[str, Any]]:
+        code, data = self._call_json("/api/v1/system/tray-actions")
+        if code != 200:
+            raise RuntimeError(f"Tray actions failed: HTTP {code}")
+        return list(data.get("actions", []))
+
+    # ---------- v4.3.0 质量修复导出、故障转移历史与迁移查询 ----------
+
+    def export_quality_remediation_csv(self, output_path: str) -> str:
+        code, _, raw = self._call("/api/v1/cameras/quality-remediation?format=csv")
+        if code != 200:
+            raise RuntimeError(f"Remediation CSV export failed: HTTP {code}")
+        with open(output_path, "wb") as f:
+            f.write(raw)
+        return output_path
+
+    def list_failover_events(self) -> Dict[str, Any]:
+        code, data = self._call_json("/api/v1/federation/failover-events")
+        if code != 200:
+            raise RuntimeError(f"Failover events failed: HTTP {code}")
+        return data
+
+    def evaluate_failover(self, *, force: bool = False) -> Dict[str, Any]:
+        _, data = self._call_json("/api/v1/federation/failover-evaluate", method="POST", payload={"force": force})
+        return data
+
+    def get_migrations_status(self) -> Dict[str, Any]:
+        code, data = self._call_json("/api/v1/system/migrations")
+        if code != 200:
+            raise RuntimeError(f"Migrations status failed: HTTP {code}")
+        return data
+
+    # ---------- v4.4.0 质量补录入库、联邦同步趋势与分卷续传状态 ----------
+
+    def apply_quality_remediation_drafts(self, *, dry_run: bool = False) -> Dict[str, Any]:
+        _, data = self._call_json("/api/v1/cameras/quality-remediation/apply", method="POST", payload={"dry_run": dry_run})
+        return data
+
+    def get_federation_sync_trends(self, *, limit: int = 30) -> Dict[str, Any]:
+        code, data = self._call_json(f"/api/v1/federation/sync/trends?limit={limit}")
+        if code != 200:
+            raise RuntimeError(f"Federation sync trends failed: HTTP {code}")
+        return data
+
+    def list_chunk_resume_states(self, *, limit: int = 30) -> Dict[str, Any]:
+        code, data = self._call_json(f"/api/v1/backup/resume-states?limit={limit}")
+        if code != 200:
+            raise RuntimeError(f"Chunk resume states failed: HTTP {code}")
+        return data
+
+    def get_capabilities_matrix(self) -> Dict[str, Any]:
+        code, data = self._call_json("/api/v1/system/capabilities-matrix")
+        if code != 200:
+            raise RuntimeError(f"Capabilities matrix failed: HTTP {code}")
+        return data
+
+    # ---------- v4.5.0 扩展字段校验规则与联邦快照对比 ----------
+
+    def list_field_rules(self) -> List[Dict[str, Any]]:
+        code, data = self._call_json("/api/v1/cameras/field-rules")
+        if code != 200:
+            raise RuntimeError(f"List field rules failed: HTTP {code}")
+        return list(data.get("items", []))
+
+    def upsert_field_rule(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        _, data = self._call_json("/api/v1/cameras/field-rules", method="POST", payload=payload)
+        return data
+
+    def validate_ledger_field_rules(self) -> Dict[str, Any]:
+        code, data = self._call_json("/api/v1/cameras/field-rules/validate")
+        if code != 200:
+            raise RuntimeError(f"Validate field rules failed: HTTP {code}")
+        return data
+
+    def diff_federation_snapshots(self, *, base_id: Optional[int] = None, target_id: Optional[int] = None) -> Dict[str, Any]:
+        qs = ""
+        if base_id is not None and target_id is not None:
+            qs = f"?base_id={base_id}&target_id={target_id}"
+        code, data = self._call_json(f"/api/v1/federation/sync/diff{qs}")
+        if code != 200:
+            raise RuntimeError(f"Federation diff failed: HTTP {code}")
+        return data
+
+    # ---------- v4.6.0 字段规则修复、联邦差异简报与合规总览 ----------
+
+    def apply_field_rule_defaults(self, *, dry_run: bool = False) -> Dict[str, Any]:
+        _, data = self._call_json("/api/v1/cameras/field-rules/remediate", method="POST", payload={"dry_run": dry_run})
+        return data
+
+    def fetch_federation_diff_report(self, *, base_id: Optional[int] = None, target_id: Optional[int] = None, fmt: str = "markdown") -> Any:
+        params = [f"format={urllib.parse.quote(fmt)}"]
+        if base_id is not None and target_id is not None:
+            params.extend([f"base_id={base_id}", f"target_id={target_id}"])
+        code, _, raw = self._call(f"/api/v1/federation/sync/diff/report?{'&'.join(params)}")
+        if code != 200:
+            raise RuntimeError(f"Federation diff report failed: HTTP {code}")
+        return json.loads(raw.decode("utf-8")) if fmt == "json" else raw
+
+    def get_compliance_summary(self) -> Dict[str, Any]:
+        code, data = self._call_json("/api/v1/system/compliance-summary")
+        if code != 200:
+            raise RuntimeError(f"Compliance summary failed: HTTP {code}")
+        return data
+
+    # ---------- v4.7.0 规则删除、全景治理快照与里程碑汇总 ----------
+
+    def delete_field_rule(self, rule_id: int) -> Dict[str, Any]:
+        _, data = self._call_json(f"/api/v1/cameras/field-rules/{rule_id}", method="DELETE")
+        return data
+
+    def get_governance_snapshot(self) -> Dict[str, Any]:
+        code, data = self._call_json("/api/v1/system/governance-snapshot")
+        if code != 200:
+            raise RuntimeError(f"Governance snapshot failed: HTTP {code}")
+        return data
+
+    def get_milestone_summary(self) -> Dict[str, Any]:
+        code, data = self._call_json("/api/v1/system/milestones")
+        if code != 200:
+            raise RuntimeError(f"Milestone summary failed: HTTP {code}")
+        return data
+
+    def get_mcp_health(self) -> Dict[str, Any]:
+        code, data = self._call_json("/api/v1/mcp/health")
+        if code != 200:
+            raise RuntimeError(f"MCP health failed: HTTP {code}")
+        return data
+
+    # ---------- v4.8.0 Grafana v4 仪表盘与告警 SLA 超时升级 ----------
+
+    def fetch_grafana_dashboard_v4(self, *, datasource_uid: str = "prometheus-ops") -> Dict[str, Any]:
+        code, data = self._call_json(f"/api/v1/observability/grafana/dashboard-v4?datasource_uid={urllib.parse.quote(datasource_uid)}")
+        if code != 200:
+            raise RuntimeError(f"Grafana v4 dashboard failed: HTTP {code}")
+        return data
+
+    def list_escalation_rules(self) -> List[Dict[str, Any]]:
+        code, data = self._call_json("/api/v1/alerts/escalation/rules")
+        if code != 200:
+            raise RuntimeError(f"List escalation rules failed: HTTP {code}")
+        return list(data.get("items", []))
+
+    def upsert_escalation_rule(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        _, data = self._call_json("/api/v1/alerts/escalation/rules", method="POST", payload=payload)
+        return data
+
+    def evaluate_alert_escalations(self, *, dry_run: bool = False, now_epoch: Optional[float] = None) -> Dict[str, Any]:
+        payload: Dict[str, Any] = {"dry_run": dry_run}
+        if now_epoch is not None:
+            payload["now_epoch"] = now_epoch
+        _, data = self._call_json("/api/v1/alerts/escalation/evaluate", method="POST", payload=payload)
+        return data
+
+    def list_escalation_logs(self, *, limit: int = 50) -> List[Dict[str, Any]]:
+        code, data = self._call_json(f"/api/v1/alerts/escalation/logs?limit={limit}")
+        if code != 200:
+            raise RuntimeError(f"List escalation logs failed: HTTP {code}")
+        return list(data.get("items", []))
+
+    # ---------- v4.9.0 SLA 升级调度器与 Alertmanager v4 规则导出 ----------
+
+    def get_escalation_scheduler(self) -> Dict[str, Any]:
+        code, data = self._call_json("/api/v1/alerts/escalation/scheduler")
+        if code != 200:
+            raise RuntimeError(f"Escalation scheduler query failed: HTTP {code}")
+        return data
+
+    def configure_escalation_scheduler(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        _, data = self._call_json("/api/v1/alerts/escalation/scheduler", method="POST", payload=payload)
+        return data
+
+    def fetch_alertmanager_rules_v4(self, *, fmt: str = "yaml") -> Any:
+        code, _, raw = self._call(f"/api/v1/observability/alertmanager/rules-v4?format={urllib.parse.quote(fmt)}")
+        if code != 200:
+            raise RuntimeError(f"Alertmanager rules v4 failed: HTTP {code}")
+        return json.loads(raw.decode("utf-8")) if fmt == "json" else raw.decode("utf-8")
+
+    # ---------- v5.0.0 可观测性一键部署包与摄像头全生命周期时间线 ----------
+
+    def export_observability_stack_zip(self, output_path: str, *, ops_target: str = "host.docker.internal:8765") -> Dict[str, Any]:
+        qs = f"?ops_target={urllib.parse.quote(ops_target)}"
+        code, hdrs, raw = self._call(f"/api/v1/observability/stack-bundle{qs}")
+        if code != 200:
+            raise RuntimeError(f"Observability stack export failed: HTTP {code}")
+        with open(output_path, "wb") as f:
+            f.write(raw)
+        return {
+            "ok": True,
+            "path": output_path,
+            "size_bytes": len(raw),
+            "bundle_sha256": hdrs.get("x-bundle-sha256", ""),
+            "file_count": int(hdrs.get("x-bundle-files", "0") or 0),
+        }
+
+    def get_camera_lifecycle_timeline(self, camera_id: int, *, limit: int = 50) -> Dict[str, Any]:
+        code, data = self._call_json(f"/api/v1/cameras/{int(camera_id)}/timeline?limit={int(limit)}")
+        data["http_status"] = code
+        return data
+
+    # ---------- v5.1.0 值班排班路由与固件/配置基线巡检 ----------
+
+    def list_oncall_shifts(self, *, at_hour: Optional[int] = None) -> Dict[str, Any]:
+        qs = f"?hour={int(at_hour)}" if at_hour is not None else ""
+        code, data = self._call_json(f"/api/v1/oncall/shifts{qs}")
+        if code != 200:
+            raise RuntimeError(f"List oncall shifts failed: HTTP {code}")
+        return data
+
+    def upsert_oncall_shift(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        _, data = self._call_json("/api/v1/oncall/shifts", method="POST", payload=payload)
+        return data
+
+    def delete_oncall_shift(self, shift_id: int) -> Dict[str, Any]:
+        _, data = self._call_json(f"/api/v1/oncall/shifts/{int(shift_id)}", method="DELETE")
+        return data
+
+    def get_firmware_audit_report(self) -> Dict[str, Any]:
+        code, data = self._call_json("/api/v1/cameras/firmware-audit")
+        if code != 200:
+            raise RuntimeError(f"Firmware audit query failed: HTTP {code}")
+        return data
+
+    def record_camera_firmware_batch(self, items: List[Dict[str, Any]]) -> Dict[str, Any]:
+        _, data = self._call_json("/api/v1/cameras/firmware-audit", method="POST", payload={"items": items})
+        return data
+
+    def export_firmware_audit_csv(self, output_path: str) -> str:
+        code, _, raw = self._call("/api/v1/cameras/firmware-audit/export/csv")
+        if code != 200:
+            raise RuntimeError(f"Firmware audit CSV export failed: HTTP {code}")
+        with open(output_path, "wb") as f:
+            f.write(raw)
+        return output_path
+
+    # ---------- v5.2.0 值班外发路由与固件漂移工单/整改计划 ----------
+
+    def get_oncall_route_preview(self, *, at_hour: Optional[int] = None, severity: str = "warning") -> Dict[str, Any]:
+        params = [f"severity={urllib.parse.quote(severity)}"]
+        if at_hour is not None:
+            params.append(f"hour={int(at_hour)}")
+        code, data = self._call_json(f"/api/v1/oncall/route-preview?{'&'.join(params)}")
+        if code != 200:
+            raise RuntimeError(f"Oncall route preview failed: HTTP {code}")
+        return data
+
+    def dispatch_oncall_routed_alert(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        _, data = self._call_json("/api/v1/oncall/dispatch", method="POST", payload=payload)
+        return data
+
+    def create_firmware_drift_tickets(self, *, dry_run: bool = False) -> Dict[str, Any]:
+        _, data = self._call_json("/api/v1/cameras/firmware-audit/tickets", method="POST", payload={"dry_run": dry_run})
+        return data
+
+    def get_firmware_upgrade_plan(self, *, fmt: str = "json") -> Any:
+        code, _, raw = self._call(f"/api/v1/cameras/firmware-audit/upgrade-plan?format={urllib.parse.quote(fmt)}")
+        if code != 200:
+            raise RuntimeError(f"Firmware upgrade plan failed: HTTP {code}")
+        return json.loads(raw.decode("utf-8")) if fmt == "json" else raw.decode("utf-8")
+
+    # ---------- v5.3.0 固件计划转检修窗口、值班汇总与桌面标签页清单 ----------
+
+    def schedule_firmware_maintenance(self, *, cabinet: Optional[str] = None, auto_silence: bool = True, dry_run: bool = False) -> Dict[str, Any]:
+        payload: Dict[str, Any] = {"auto_silence": auto_silence, "dry_run": dry_run}
+        if cabinet:
+            payload["cabinet"] = cabinet
+        _, data = self._call_json("/api/v1/cameras/firmware-audit/schedule-maintenance", method="POST", payload=payload)
+        return data
+
+    def get_oncall_summary(self, *, at_hour: Optional[int] = None) -> Dict[str, Any]:
+        qs = f"?hour={int(at_hour)}" if at_hour is not None else ""
+        code, data = self._call_json(f"/api/v1/oncall/summary{qs}")
+        if code != 200:
+            raise RuntimeError(f"Oncall summary failed: HTTP {code}")
+        return data
+
+    def list_desktop_tabs(self) -> List[Dict[str, Any]]:
+        code, data = self._call_json("/api/v1/system/desktop-tabs")
+        if code != 200:
+            raise RuntimeError(f"List desktop tabs failed: HTTP {code}")
+        return list(data.get("tabs", []))
+
+    # ---------- v5.4.0 报告归档检索与摄像头批量标签治理 ----------
+
+    def create_report_archive(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        _, data = self._call_json("/api/v1/reports/archives", method="POST", payload=payload)
+        return data
+
+    def list_report_archives(self, *, report_type: Optional[str] = None, query: Optional[str] = None, limit: int = 30) -> List[Dict[str, Any]]:
+        params = [f"limit={int(limit)}"]
+        if report_type:
+            params.append(f"report_type={urllib.parse.quote(report_type)}")
+        if query:
+            params.append(f"q={urllib.parse.quote(query)}")
+        code, data = self._call_json(f"/api/v1/reports/archives?{'&'.join(params)}")
+        if code != 200:
+            raise RuntimeError(f"List report archives failed: HTTP {code}")
+        return list(data.get("items", []))
+
+    def get_report_archive(self, archive_id: int) -> Dict[str, Any]:
+        code, data = self._call_json(f"/api/v1/reports/archives/{int(archive_id)}")
+        data["http_status"] = code
+        return data
+
+    def batch_update_camera_tags(self, *, camera_ids: List[int], tags: List[str], mode: str = "add") -> Dict[str, Any]:
+        _, data = self._call_json(
+            "/api/v1/cameras/tags/batch",
+            method="POST",
+            payload={"camera_ids": camera_ids, "tags": tags, "mode": mode},
+        )
+        return data
+
+    def list_camera_tags(self, *, tag_filter: Optional[str] = None) -> Dict[str, Any]:
+        qs = f"?tag={urllib.parse.quote(tag_filter)}" if tag_filter else ""
+        code, data = self._call_json(f"/api/v1/cameras/tags{qs}")
+        if code != 200:
+            raise RuntimeError(f"List camera tags failed: HTTP {code}")
+        return data
+
+    def probe_cameras_by_tag(self, tag: str, *, ports: Optional[List[int]] = None, timeout_sec: float = 0.1, apply_status: bool = False) -> Dict[str, Any]:
+        payload: Dict[str, Any] = {"timeout_sec": timeout_sec, "apply_status": apply_status}
+        if ports:
+            payload["ports"] = ports
+        _, data = self._call_json(f"/api/v1/cameras/tags/{urllib.parse.quote(tag)}/probe", method="POST", payload=payload)
+        return data
+
+    def export_cameras_by_tag_csv(self, tag: str, output_path: str) -> str:
+        code, _, raw = self._call(f"/api/v1/cameras/tags/{urllib.parse.quote(tag)}/export/csv")
+        if code != 200:
+            raise RuntimeError(f"Tag CSV export failed: HTTP {code}")
+        with open(output_path, "wb") as f:
+            f.write(raw)
+        return output_path
+
+    # ---------- v5.5.0 报告归档周期调度器、删除与 P400 终验总览 ----------
+
+    def get_archive_scheduler(self) -> Dict[str, Any]:
+        code, data = self._call_json("/api/v1/reports/archives/scheduler")
+        if code != 200:
+            raise RuntimeError(f"Archive scheduler status failed: HTTP {code}")
+        return data
+
+    def configure_archive_scheduler(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        _, data = self._call_json("/api/v1/reports/archives/scheduler", method="POST", payload=payload)
+        return data
+
+    def delete_report_archive(self, archive_id: int) -> Dict[str, Any]:
+        _, data = self._call_json(f"/api/v1/reports/archives/{int(archive_id)}", method="DELETE")
+        return data
+
+    def get_p400_signoff(self) -> Dict[str, Any]:
+        code, data = self._call_json("/api/v1/system/p400-signoff")
+        if code != 200:
+            raise RuntimeError(f"P400 signoff failed: HTTP {code}")
+        return data
+
+    # ---------- v5.6.0 Runbook 自动触发联动、屏柜 SLA/MTTR 与五调度器汇总 ----------
+
+    def list_runbook_auto_triggers(self) -> List[Dict[str, Any]]:
+        code, data = self._call_json("/api/v1/runbooks/auto-triggers")
+        if code != 200:
+            raise RuntimeError(f"List runbook auto triggers failed: HTTP {code}")
+        return list(data.get("items", []))
+
+    def upsert_runbook_auto_trigger(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        _, data = self._call_json("/api/v1/runbooks/auto-triggers", method="POST", payload=payload)
+        return data
+
+    def delete_runbook_auto_trigger(self, rule_id: int) -> Dict[str, Any]:
+        _, data = self._call_json(f"/api/v1/runbooks/auto-triggers/{int(rule_id)}", method="DELETE")
+        return data
+
+    def evaluate_runbook_auto_triggers(self, *, dry_run: bool = False) -> Dict[str, Any]:
+        _, data = self._call_json("/api/v1/runbooks/auto-triggers/evaluate", method="POST", payload={"dry_run": dry_run})
+        return data
+
+    def get_cabinet_sla_report(self, *, fmt: str = "json") -> Any:
+        code, _, raw = self._call(f"/api/v1/reports/cabinet-sla?format={urllib.parse.quote(fmt)}")
+        if code != 200:
+            raise RuntimeError(f"Cabinet SLA report failed: HTTP {code}")
+        return json.loads(raw.decode("utf-8")) if fmt == "json" else raw
+
+    def get_system_schedulers_overview(self) -> Dict[str, Any]:
+        code, data = self._call_json("/api/v1/system/schedulers")
+        if code != 200:
+            raise RuntimeError(f"Schedulers overview failed: HTTP {code}")
+        return data
+
+    # ---------- v5.7.0 200 端点整百里程碑：调度器编排、周报/月报与统计签收 ----------
+
+    def list_scheduler_profiles(self) -> List[Dict[str, Any]]:
+        code, data = self._call_json("/api/v1/system/schedulers/profiles")
+        if code != 200:
+            raise RuntimeError(f"List scheduler profiles failed: HTTP {code}")
+        return list(data.get("items", []))
+
+    def apply_scheduler_profile(self, profile: str, *, dry_run: bool = False) -> Dict[str, Any]:
+        _, data = self._call_json(
+            "/api/v1/system/schedulers/apply-profile",
+            method="POST",
+            payload={"profile": profile, "dry_run": dry_run},
+        )
+        return data
+
+    def batch_configure_schedulers(self, schedulers: Dict[str, Dict[str, Any]], *, dry_run: bool = False) -> Dict[str, Any]:
+        _, data = self._call_json(
+            "/api/v1/system/schedulers/batch",
+            method="POST",
+            payload={"schedulers": schedulers, "dry_run": dry_run},
+        )
+        return data
+
+    def get_periodic_ops_report(self, *, period: str = "weekly", fmt: str = "json") -> Any:
+        code, _, raw = self._call(f"/api/v1/reports/periodic?period={urllib.parse.quote(period)}&format={urllib.parse.quote(fmt)}")
+        if code != 200:
+            raise RuntimeError(f"Periodic ops report failed: HTTP {code}")
+        return json.loads(raw.decode("utf-8")) if fmt == "json" else raw.decode("utf-8")
+
+    def archive_periodic_ops_report(self, *, period: str = "weekly") -> Dict[str, Any]:
+        _, data = self._call_json("/api/v1/reports/periodic/archive", method="POST", payload={"period": period})
+        return data
+
+    def get_periodic_ops_summary(self, *, period: str = "weekly") -> Dict[str, Any]:
+        code, data = self._call_json(f"/api/v1/reports/periodic/summary?period={urllib.parse.quote(period)}")
+        if code != 200:
+            raise RuntimeError(f"Periodic ops summary failed: HTTP {code}")
+        return data
+
+    def get_200_endpoints_signoff(self) -> Dict[str, Any]:
+        code, data = self._call_json("/api/v1/system/200-endpoints-signoff")
+        if code != 200:
+            raise RuntimeError(f"200-endpoint signoff failed: HTTP {code}")
+        return data
+
+    def get_endpoints_stats(self) -> Dict[str, Any]:
+        code, data = self._call_json("/api/v1/system/endpoints/stats")
+        if code != 200:
+            raise RuntimeError(f"Endpoints stats failed: HTTP {code}")
+        return data
+
+    def get_mcp_tools_catalog(self) -> Dict[str, Any]:
+        code, data = self._call_json("/api/v1/mcp/tools/catalog")
+        if code != 200:
+            raise RuntimeError(f"MCP tools catalog failed: HTTP {code}")
+        return data
+
+    # ---------- 脱敏热备导出 ----------
+
+    def export_sanitized_backup(self, output_zip_path: str, *, mask_ips: bool = True) -> Dict[str, Any]:
+        flag = "1" if mask_ips else "0"
+        code, hdrs, raw = self._call(f"/api/v1/backup/export?mask_ips={flag}", method="POST")
+        if code != 200:
+            err = json.loads(raw.decode("utf-8")) if raw else {}
+            err["http_status"] = code
+            return err
+        with open(output_zip_path, "wb") as f:
+            f.write(raw)
+        return {
+            "ok": True,
+            "http_status": code,
+            "path": output_zip_path,
+            "size_bytes": len(raw),
+            "sha256": hdrs.get("x-backup-sha256", ""),
+        }
+
+
+# ==============================================================================
+# PySide6 桌面组件（延迟导入，保障 CI 无头环境零依赖导入）
+# ==============================================================================
+try:
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QColor
+    from PySide6.QtWidgets import (
+        QComboBox,
+        QDialog,
+        QDialogButtonBox,
+        QFileDialog,
+        QFormLayout,
+        QHBoxLayout,
+        QLabel,
+        QLineEdit,
+        QMessageBox,
+        QPushButton,
+        QTableWidget,
+        QTableWidgetItem,
+        QTextEdit,
+        QVBoxLayout,
+        QWidget,
+    )
+
+    class AdminLoginDialog(QDialog):
+        """管理员鉴权登录弹窗（解锁写操作、批量导入与脱敏备份导出）"""
+
+        def __init__(self, controller: OpsWorkbenchController, parent: Optional[QWidget] = None) -> None:
+            super().__init__(parent)
+            self.controller = controller
+            self.setWindowTitle("管理员身份验证")
+            self.setFixedWidth(360)
+            layout = QVBoxLayout(self)
+            form = QFormLayout()
+            self.username_edit = QLineEdit("admin")
+            self.password_edit = QLineEdit()
+            self.password_edit.setEchoMode(QLineEdit.Password)
+            self.password_edit.setPlaceholderText("请输入本机设置的密码")
+            form.addRow("管理员账号:", self.username_edit)
+            form.addRow("登录密码:", self.password_edit)
+            layout.addLayout(form)
+
+            buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+            buttons.accepted.connect(self._attempt_login)
+            buttons.rejected.connect(self.reject)
+            layout.addWidget(buttons)
+
+        def _attempt_login(self) -> None:
+            ok = self.controller.admin_login(self.username_edit.text().strip(), self.password_edit.text())
+            if ok:
+                self.accept()
+            else:
+                QMessageBox.warning(self, "认证失败", "账号或密码错误，请重试。")
+
+    class Top5InfraredHotspotCard(QWidget):
+        """Tab 1: Top-5 红外测温热点告警卡片 + 一键导出监控配置"""
+
+        def __init__(self, controller: OpsWorkbenchController, parent: Optional[QWidget] = None) -> None:
+            super().__init__(parent)
+            self.controller = controller
+            self._init_ui()
+
+        def _init_ui(self) -> None:
+            layout = QVBoxLayout(self)
+            header_bar = QHBoxLayout()
+            title = QLabel("红外测温 Top-5 热点告警")
+            title.setStyleSheet("font-size: 15px; font-weight: bold;")
+            header_bar.addWidget(title)
+            header_bar.addStretch()
+
+            btn_refresh = QPushButton("刷新热点")
+            btn_refresh.clicked.connect(self.refresh_data)
+            btn_export = QPushButton("导出 Grafana / Alertmanager")
+            btn_export.clicked.connect(self._export_observability)
+            header_bar.addWidget(btn_refresh)
+            header_bar.addWidget(btn_export)
+            layout.addLayout(header_bar)
+
+            self.table = QTableWidget(0, 5)
+            self.table.setHorizontalHeaderLabels(["排名", "汇集屏柜", "摄像头名称", "最高温 (°C)", "超限差值"])
+            self.table.setEditTriggers(QTableWidget.NoEditTriggers)
+            self.table.horizontalHeader().setStretchLastSection(True)
+            layout.addWidget(self.table)
+
+        def refresh_data(self) -> None:
+            try:
+                cards = self.controller.fetch_top5_hotspot_cards()
+            except Exception as exc:
+                QMessageBox.warning(self, "刷新失败", str(exc))
+                return
+
+            self.table.setRowCount(len(cards))
+            for r, c in enumerate(cards):
+                vals = [f"#{c.rank}", c.cabinet, c.camera_name, f"{c.max_temp_c:.1f}", f"{c.delta_c:+.1f}°C"]
+                color = QColor("#D32F2F") if c.severity == "critical" else (QColor("#E65100") if c.severity == "warning" else QColor("#2E7D32"))
+                for col, text in enumerate(vals):
+                    item = QTableWidgetItem(text)
+                    item.setTextAlignment(Qt.AlignCenter)
+                    if col in (3, 4):
+                        item.setForeground(color)
+                    self.table.setItem(r, col, item)
+
+        def _export_observability(self) -> None:
+            target_dir = QFileDialog.getExistingDirectory(self, "选择 Grafana / Alertmanager 配置导出目录")
+            if not target_dir:
+                return
+            try:
+                paths = self.controller.export_observability_bundle(target_dir)
+                QMessageBox.information(
+                    self,
+                    "导出完成",
+                    f"已导出：\n1. {paths['alertmanager_yaml']}\n2. {paths['grafana_json']}",
+                )
+            except Exception as exc:
+                QMessageBox.critical(self, "导出失败", str(exc))
+
+    class CameraLedgerWidget(QWidget):
+        """Tab 2: 摄像头台账管理（汇集屏柜/通道号/状态筛选、单条新增/软删除、模板下载与 CSV 导入）"""
+
+        def __init__(self, controller: OpsWorkbenchController, parent: Optional[QWidget] = None) -> None:
+            super().__init__(parent)
+            self.controller = controller
+            self._init_ui()
+
+        def _init_ui(self) -> None:
+            layout = QVBoxLayout(self)
+            bar = QHBoxLayout()
+            self.cabinet_input = QLineEdit()
+            self.cabinet_input.setPlaceholderText("按汇集屏柜过滤 (如 A1)")
+            self.status_combo = QComboBox()
+            self.status_combo.addItems(["全部状态", "online", "offline"])
+            btn_query = QPushButton("查询")
+            btn_add = QPushButton("新增点位")
+            btn_del = QPushButton("软删除选中")
+            btn_tpl = QPushButton("导出模板(备注置尾)")
+            btn_imp = QPushButton("导入 CSV")
+
+            btn_query.clicked.connect(self.refresh_table)
+            btn_add.clicked.connect(self._open_add_dialog)
+            btn_del.clicked.connect(self._delete_selected)
+            btn_tpl.clicked.connect(self._export_template)
+            btn_imp.clicked.connect(self._import_csv)
+
+            for w in (self.cabinet_input, self.status_combo, btn_query, btn_add, btn_del, btn_tpl, btn_imp):
+                bar.addWidget(w)
+            layout.addLayout(bar)
+
+            self.table = QTableWidget(0, 7)
+            self.table.setHorizontalHeaderLabels(["ID", "汇集屏柜", "通道号", "摄像头名称", "IP地址", "在线状态", "备注"])
+            self.table.setSelectionBehavior(QTableWidget.SelectRows)
+            self.table.setEditTriggers(QTableWidget.NoEditTriggers)
+            self.table.horizontalHeader().setStretchLastSection(True)
+            layout.addWidget(self.table)
+
+        def _ensure_admin(self) -> bool:
+            if self.controller.is_admin_authenticated:
+                return True
+            dlg = AdminLoginDialog(self.controller, self)
+            return dlg.exec() == QDialog.Accepted
+
+        def refresh_table(self) -> None:
+            cabinet = self.cabinet_input.text().strip() or None
+            status_val = self.status_combo.currentText()
+            status = None if status_val == "全部状态" else status_val
+            try:
+                rows = self.controller.list_cameras(cabinet=cabinet, status=status)
+            except Exception as exc:
+                QMessageBox.warning(self, "加载失败", str(exc))
+                return
+            self.table.setRowCount(len(rows))
+            for r, item in enumerate(rows):
+                vals = [
+                    str(item["id"]),
+                    item["cabinet"],
+                    item["channel_no"],
+                    item["camera_name"],
+                    item["ip_address"],
+                    item["status"],
+                    item.get("remark", ""),
+                ]
+                for c, text in enumerate(vals):
+                    self.table.setItem(r, c, QTableWidgetItem(text))
+
+        def _open_add_dialog(self) -> None:
+            if not self._ensure_admin():
+                return
+            dlg = QDialog(self)
+            dlg.setWindowTitle("新增摄像头台账")
+            form = QFormLayout(dlg)
+            e_cab = QLineEdit("A1-汇集屏柜")
+            e_ch = QLineEdit("CH-10")
+            e_name = QLineEdit()
+            e_ip = QLineEdit("192.168.10.")
+            e_stat = QComboBox()
+            e_stat.addItems(["online", "offline"])
+            e_rem = QLineEdit()
+            for lbl, w in (("汇集屏柜:", e_cab), ("通道号:", e_ch), ("摄像头名称:", e_name), ("IP地址:", e_ip), ("状态:", e_stat), ("备注:", e_rem)):
+                form.addRow(lbl, w)
+            btns = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+            btns.accepted.connect(dlg.accept)
+            btns.rejected.connect(dlg.reject)
+            form.addRow(btns)
+            if dlg.exec() == QDialog.Accepted:
+                res = self.controller.create_camera({
+                    "cabinet": e_cab.text().strip(),
+                    "channel_no": e_ch.text().strip(),
+                    "camera_name": e_name.text().strip(),
+                    "ip_address": e_ip.text().strip(),
+                    "status": e_stat.currentText(),
+                    "remark": e_rem.text().strip(),
+                })
+                if res.get("http_status") == 201:
+                    self.refresh_table()
+                else:
+                    QMessageBox.warning(self, "新增失败", json.dumps(res, ensure_ascii=False))
+
+        def _delete_selected(self) -> None:
+            row = self.table.currentRow()
+            if row < 0:
+                QMessageBox.information(self, "提示", "请先选中一条台账记录。")
+                return
+            if not self._ensure_admin():
+                return
+            cid = int(self.table.item(row, 0).text())
+            res = self.controller.delete_camera(cid)
+            if res.get("http_status") == 200:
+                self.refresh_table()
+            else:
+                QMessageBox.warning(self, "删除失败", json.dumps(res, ensure_ascii=False))
+
+        def _export_template(self) -> None:
+            path, _ = QFileDialog.getSaveFileName(self, "保存台账模板", "camera_ledger_template.csv", "CSV (*.csv)")
+            if not path:
+                return
+            try:
+                self.controller.download_ledger_template(path, custom_fields=["安装高度", "供电方式"])
+                QMessageBox.information(self, "导出成功", f"标准模板（固定备注置尾）已保存至:\n{path}")
+            except Exception as exc:
+                QMessageBox.critical(self, "导出失败", str(exc))
+
+        def _import_csv(self) -> None:
+            if not self._ensure_admin():
+                return
+            path, _ = QFileDialog.getOpenFileName(self, "选择待导入台账 CSV", "", "CSV (*.csv)")
+            if not path:
+                return
+            prev = self.controller.import_ledger_csv(path, commit=False)
+            if not prev.get("valid"):
+                QMessageBox.warning(self, "预校验未通过", json.dumps(prev.get("issues", []), ensure_ascii=False, indent=2))
+                return
+            res = self.controller.import_ledger_csv(path, commit=True)
+            QMessageBox.information(self, "导入完成", f"成功写入 {res.get('inserted', 0)} 条台账记录。")
+            self.refresh_table()
+
+    class OpsKnowledgeBaseWidget(QWidget):
+        """Tab 3: 运维问题与解决方案知识库管理"""
+
+        def __init__(self, controller: OpsWorkbenchController, parent: Optional[QWidget] = None) -> None:
+            super().__init__(parent)
+            self.controller = controller
+            self._init_ui()
+
+        def _init_ui(self) -> None:
+            layout = QVBoxLayout(self)
+            bar = QHBoxLayout()
+            self.search_input = QLineEdit()
+            self.search_input.setPlaceholderText("搜索故障现象或处置步骤（如 抓图 / 离线 / readyz）")
+            btn_search = QPushButton("检索")
+            btn_add = QPushButton("录入排障知识")
+            btn_archive = QPushButton("归档选中")
+            btn_search.clicked.connect(self.refresh_table)
+            btn_add.clicked.connect(self._add_kb)
+            btn_archive.clicked.connect(self._archive_selected)
+            for w in (self.search_input, btn_search, btn_add, btn_archive):
+                bar.addWidget(w)
+            layout.addLayout(bar)
+
+            self.table = QTableWidget(0, 4)
+            self.table.setHorizontalHeaderLabels(["ID", "分类", "故障现象", "排障解决方案"])
+            self.table.setSelectionBehavior(QTableWidget.SelectRows)
+            self.table.setEditTriggers(QTableWidget.NoEditTriggers)
+            self.table.horizontalHeader().setStretchLastSection(True)
+            layout.addWidget(self.table)
+
+        def refresh_table(self) -> None:
+            try:
+                rows = self.controller.list_kb_articles(self.search_input.text().strip())
+            except Exception as exc:
+                QMessageBox.warning(self, "检索失败", str(exc))
+                return
+            self.table.setRowCount(len(rows))
+            for r, art in enumerate(rows):
+                for c, val in enumerate((str(art["id"]), art["category"], art["symptom"], art["solution"])):
+                    self.table.setItem(r, c, QTableWidgetItem(val))
+
+        def _add_kb(self) -> None:
+            if not self.controller.is_admin_authenticated:
+                if AdminLoginDialog(self.controller, self).exec() != QDialog.Accepted:
+                    return
+            dlg = QDialog(self)
+            dlg.setWindowTitle("新增运维排障知识")
+            form = QFormLayout(dlg)
+            e_cat = QLineEdit("ir_camera")
+            e_sym = QLineEdit()
+            e_sol = QTextEdit()
+            form.addRow("分类:", e_cat)
+            form.addRow("故障现象:", e_sym)
+            form.addRow("解决方案:", e_sol)
+            btns = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+            btns.accepted.connect(dlg.accept)
+            btns.rejected.connect(dlg.reject)
+            form.addRow(btns)
+            if dlg.exec() == QDialog.Accepted:
+                res = self.controller.create_kb_article(e_sym.text().strip(), e_sol.toPlainText().strip(), e_cat.text().strip())
+                if res.get("http_status") == 201:
+                    self.refresh_table()
+                else:
+                    QMessageBox.warning(self, "录入失败", json.dumps(res, ensure_ascii=False))
+
+        def _archive_selected(self) -> None:
+            row = self.table.currentRow()
+            if row < 0:
+                return
+            if not self.controller.is_admin_authenticated:
+                if AdminLoginDialog(self.controller, self).exec() != QDialog.Accepted:
+                    return
+            kid = int(self.table.item(row, 0).text())
+            res = self.controller.archive_kb_article(kid)
+            if res.get("http_status") == 200:
+                self.refresh_table()
+
+    class FederationAndAlertsWidget(QWidget):
+        """Tab 5: 实时告警推送流 + 局域网多节点联邦巡检聚合"""
+
+        def __init__(self, controller: OpsWorkbenchController, parent: Optional[QWidget] = None) -> None:
+            super().__init__(parent)
+            self.controller = controller
+            self._init_ui()
+
+        def _init_ui(self) -> None:
+            layout = QVBoxLayout(self)
+            bar = QHBoxLayout()
+            self.lbl_fed_summary = QLabel("多节点聚合: 未刷新")
+            btn_refresh = QPushButton("刷新实时告警与多节点汇总")
+            btn_capture = QPushButton("触发主变1号抓图自检")
+            btn_sched.clicked.connect(self._toggle_scheduler)
+            btn_audit_csv.clicked.connect(self._export_audit_csv)
+            btn_cleanup.clicked.connect(self._preview_cleanup)
+            btn_refresh.clicked.connect(self.refresh_all)
+            btn_capture.clicked.connect(self._trigger_capture)
+            bar.addWidget(self.lbl_fed_summary)
+            bar.addStretch()
+            bar.addWidget(btn_capture)
+            bar.addWidget(btn_refresh)
+            layout.addLayout(bar)
+
+            self.alert_table = QTableWidget(0, 5)
+            self.alert_table.setHorizontalHeaderLabels(["事件ID", "级别", "类型", "来源", "详情"])
+            self.alert_table.setEditTriggers(QTableWidget.NoEditTriggers)
+            self.alert_table.horizontalHeader().setStretchLastSection(True)
+            layout.addWidget(self.alert_table)
+
+        def refresh_all(self) -> None:
+            try:
+                summary = self.controller.fetch_federation_summary()
+                self.lbl_fed_summary.setText(
+                    f"联邦节点: {summary['healthy_nodes']}/{summary['total_nodes']} 在线 | "
+                    f"跨站离线相机: {summary['total_offline_cameras']} | 越限告警: {summary['total_ir_alerts']}"
+                )
+                alerts = self.controller.list_recent_alerts(30)
+                self.alert_table.setRowCount(len(alerts))
+                for r, ev in enumerate(reversed(alerts)):
+                    for c, val in enumerate((str(ev["event_id"]), ev["severity"], ev["event_type"], ev["source"], ev["message"])):
+                        self.alert_table.setItem(r, c, QTableWidgetItem(val))
+            except Exception as exc:
+                QMessageBox.warning(self, "刷新失败", str(exc))
+
+        def _trigger_capture(self) -> None:
+            if not self.controller.is_admin_authenticated:
+                if AdminLoginDialog(self.controller, self).exec() != QDialog.Accepted:
+                    return
+            res = self.controller.run_ir_capture(1, driver="simulated", simulate_mode="normal")
+            QMessageBox.information(self, "抓图结果", json.dumps(res.get("capture", res), ensure_ascii=False, indent=2))
+
+    class PatrolAndTicketsWidget(QWidget):
+        """Tab 6: 定时巡检日报生成 + Alertmanager 告警工单闭环确认/解决"""
+
+        def __init__(self, controller: OpsWorkbenchController, parent: Optional[QWidget] = None) -> None:
+            super().__init__(parent)
+            self.controller = controller
+            self._last_run_id: Optional[int] = None
+            self._init_ui()
+
+        def _init_ui(self) -> None:
+            layout = QVBoxLayout(self)
+            bar = QHBoxLayout()
+            self.lbl_patrol = QLabel("巡检日报: 尚未触发")
+            btn_run = QPushButton("立即执行全量巡检")
+            btn_exp_html = QPushButton("导出最新 HTML 日报")
+            btn_ack = QPushButton("确认选中工单")
+            btn_resolve = QPushButton("解决选中工单")
+            btn_sched = QPushButton("启停周期巡检")
+            btn_audit_csv = QPushButton("导出审计 CSV")
+            btn_cleanup = QPushButton("快照清理预检")
+            btn_refresh = QPushButton("刷新工单")
+
+            btn_run.clicked.connect(self._run_patrol)
+            btn_exp_html.clicked.connect(self._export_html)
+            btn_ack.clicked.connect(lambda: self._transition_selected("ack"))
+            btn_resolve.clicked.connect(lambda: self._transition_selected("resolve"))
+            btn_sched.clicked.connect(self._toggle_scheduler)
+            btn_audit_csv.clicked.connect(self._export_audit_csv)
+            btn_cleanup.clicked.connect(self._preview_cleanup)
+            btn_refresh.clicked.connect(self.refresh_all)
+
+            bar.addWidget(self.lbl_patrol)
+            bar.addStretch()
+            for w in (btn_run, btn_sched, btn_exp_html, btn_ack, btn_resolve, btn_cleanup, btn_audit_csv, btn_refresh):
+                bar.addWidget(w)
+            layout.addLayout(bar)
+
+            self.ticket_table = QTableWidget(0, 6)
+            self.ticket_table.setHorizontalHeaderLabels(["工单ID", "状态", "级别", "告警名称", "屏柜/点位", "摘要与确认备注"])
+            self.ticket_table.setSelectionBehavior(QTableWidget.SelectRows)
+            self.ticket_table.setEditTriggers(QTableWidget.NoEditTriggers)
+            self.ticket_table.horizontalHeader().setStretchLastSection(True)
+            layout.addWidget(self.ticket_table)
+
+        def _ensure_admin(self) -> bool:
+            if self.controller.is_admin_authenticated:
+                return True
+            return AdminLoginDialog(self.controller, self).exec() == QDialog.Accepted
+
+        def refresh_all(self) -> None:
+            try:
+                runs = self.controller.list_patrol_runs(5).get("items", [])
+                if runs:
+                    self._last_run_id = int(runs[0]["id"])
+                    self.lbl_patrol.setText(f"最近巡检 #{self._last_run_id}: {runs[0]['status']} ({runs[0]['finished_at']})")
+                tickets = self.controller.list_alert_tickets()
+                self.ticket_table.setRowCount(len(tickets))
+                for r, t in enumerate(tickets):
+                    note = f" | 备注:{t['ack_note']}" if t.get("ack_note") else ""
+                    vals = [
+                        str(t["id"]),
+                        t["status"],
+                        t["severity"],
+                        t["alertname"],
+                        f"{t.get('cabinet', '')}/{t.get('camera_name', '')}",
+                        f"{t.get('summary', '')}{note}",
+                    ]
+                    for c, v in enumerate(vals):
+                        self.ticket_table.setItem(r, c, QTableWidgetItem(v))
+            except Exception as exc:
+                QMessageBox.warning(self, "刷新失败", str(exc))
+
+        def _run_patrol(self) -> None:
+            if not self._ensure_admin():
+                return
+            res = self.controller.trigger_patrol_run()
+            if res.get("ok"):
+                self._last_run_id = int(res["run"]["id"])
+                QMessageBox.information(self, "巡检完成", f"已生成巡检日报 #{self._last_run_id} ({res['run']['status']})")
+                self.refresh_all()
+
+        def _export_html(self) -> None:
+            if not self._last_run_id:
+                QMessageBox.information(self, "提示", "请先执行一次巡检。")
+                return
+            out, _ = QFileDialog.getSaveFileName(self, "导出 HTML 巡检日报", f"patrol_report_{self._last_run_id}.html", "HTML (*.html)")
+            if out:
+                self.controller.export_patrol_report(self._last_run_id, out, fmt="html")
+                QMessageBox.information(self, "导出完成", f"日报已保存至: {out}")
+
+        def _toggle_scheduler(self) -> None:
+            if not self._ensure_admin():
+                return
+            cur = self.controller.get_patrol_scheduler().get("scheduler", {})
+            next_state = not bool(cur.get("running", False))
+            res = self.controller.configure_patrol_scheduler(enabled=next_state, interval_sec=300.0)
+            if res.get("ok"):
+                QMessageBox.information(self, "调度器状态已更新", f"后台周期巡检: {'已启动' if next_state else '已停止'} (间隔 300s)")
+
+        def _export_audit_csv(self) -> None:
+            if not self._ensure_admin():
+                return
+            out, _ = QFileDialog.getSaveFileName(self, "导出持久化安全审计日志", "ops_audit_logs.csv", "CSV (*.csv)")
+            if out:
+                try:
+                    self.controller.export_audit_logs_csv(out)
+                    QMessageBox.information(self, "导出完成", f"审计日志已保存至: {out}")
+                except Exception as exc:
+                    QMessageBox.warning(self, "导出失败", str(exc))
+
+        def _preview_cleanup(self) -> None:
+            if not self._ensure_admin():
+                return
+            res = self.controller.run_retention_cleanup(dry_run=True)
+            QMessageBox.information(
+                self,
+                "留存清理预检 (dry_run)",
+                f"待清理快照: {res.get('deleted_snapshots_count', 0)} 张 ({res.get('freed_mb', 0)} MB)\n"
+                f"待裁减巡检历史: {res.get('pruned_patrol_runs_count', 0)} 条",
+            )
+
+        def _transition_selected(self, action: str) -> None:
+            row = self.ticket_table.currentRow()
+            if row < 0:
+                return
+            if not self._ensure_admin():
+                return
+            tid = int(self.ticket_table.item(row, 0).text())
+            res = self.controller.ack_alert_ticket(tid, action=action, note=f"桌面端{action}")
+            if res.get("ok"):
+                self.refresh_all()
+
+    class NotificationAndBackupWidget(QWidget):
+        """Tab 7: 企业微信/钉钉/飞书外发通道、告警总线自动联动、自动热备与屏柜报表导出"""
+
+        def __init__(self, controller: OpsWorkbenchController, parent: Optional[QWidget] = None) -> None:
+            super().__init__(parent)
+            self.controller = controller
+            self._init_ui()
+
+        def _init_ui(self) -> None:
+            layout = QVBoxLayout(self)
+
+            bar1 = QHBoxLayout()
+            self.lbl_status = QLabel("自动桥接 & 自动热备: 加载中...")
+            btn_toggle_bridge = QPushButton("启停告警自动外发")
+            btn_retry = QPushButton("重放失败队列")
+            btn_run_bak = QPushButton("立即自动热备一次")
+            btn_exp_cab = QPushButton("导出屏柜汇总报表(CSV)")
+            btn_exp_cam = QPushButton("导出全量台账(CSV)")
+            btn_refresh = QPushButton("刷新")
+
+            btn_toggle_bridge.clicked.connect(self._toggle_bridge)
+            btn_retry.clicked.connect(self._retry_outbox)
+            btn_run_bak.clicked.connect(self._run_auto_backup)
+            btn_exp_cab.clicked.connect(self._export_cabinet_csv)
+            btn_exp_cam.clicked.connect(self._export_cameras_csv)
+            btn_refresh.clicked.connect(self.refresh_all)
+
+            bar1.addWidget(self.lbl_status)
+            bar1.addStretch()
+            for w in (btn_toggle_bridge, btn_retry, btn_run_bak, btn_exp_cab, btn_exp_cam, btn_refresh):
+                bar1.addWidget(w)
+            layout.addLayout(bar1)
+
+            self.ch_table = QTableWidget(0, 6)
+            self.ch_table.setHorizontalHeaderLabels(["通道ID", "名称", "类型", "限流(/min)", "最低级别", "状态"])
+            self.ch_table.setEditTriggers(QTableWidget.NoEditTriggers)
+            self.ch_table.horizontalHeader().setStretchLastSection(True)
+            layout.addWidget(self.ch_table)
+
+        def _ensure_admin(self) -> bool:
+            if self.controller.is_admin_authenticated:
+                return True
+            return AdminLoginDialog(self.controller, self).exec() == QDialog.Accepted
+
+        def refresh_all(self) -> None:
+            try:
+                br = self.controller.get_notification_bridge().get("bridge", {})
+                bk = self.controller.get_backup_scheduler().get("scheduler", {})
+                chs = self.controller.list_notification_channels()
+                self.lbl_status.setText(
+                    f"自动外发桥接: {'开' if br.get('enabled') else '关'}(已推{br.get('dispatched_events', 0)}) | "
+                    f"自动热备: {'运行中' if bk.get('running') else '待机'}(留存{bk.get('retained_count', 0)}/{bk.get('keep_last', 7)}份)"
+                )
+                self.ch_table.setRowCount(len(chs))
+                for r, ch in enumerate(chs):
+                    vals = [
+                        str(ch["id"]),
+                        ch["name"],
+                        ch["channel_type"],
+                        str(ch["rate_limit_per_min"]),
+                        ch["min_severity"],
+                        "启用" if ch["enabled"] else "停用",
+                    ]
+                    for c, v in enumerate(vals):
+                        self.ch_table.setItem(r, c, QTableWidgetItem(v))
+            except Exception as exc:
+                QMessageBox.warning(self, "刷新失败", str(exc))
+
+        def _toggle_bridge(self) -> None:
+            if not self._ensure_admin():
+                return
+            cur = self.controller.get_notification_bridge().get("bridge", {})
+            self.controller.configure_notification_bridge(enabled=not bool(cur.get("enabled", True)))
+            self.refresh_all()
+
+        def _retry_outbox(self) -> None:
+            if not self._ensure_admin():
+                return
+            res = self.controller.trigger_notification_test({"retry_pending": True})
+            QMessageBox.information(self, "重放结果", json.dumps(res, ensure_ascii=False))
+
+        def _run_auto_backup(self) -> None:
+            if not self._ensure_admin():
+                return
+            res = self.controller.configure_backup_scheduler({"run_now": True})
+            if res.get("ok"):
+                QMessageBox.information(self, "热备完成", f"已落盘: {res.get('run_now_result', {}).get('filename', '')}")
+                self.refresh_all()
+
+        def _export_cabinet_csv(self) -> None:
+            out, _ = QFileDialog.getSaveFileName(self, "导出屏柜联合汇总报表", "cabinet_summary_report.csv", "CSV (*.csv)")
+            if out:
+                raw = self.controller.fetch_cabinet_summary_report(fmt="csv")
+                with open(out, "wb") as f:
+                    f.write(raw)
+                QMessageBox.information(self, "导出成功", f"已保存至: {out}")
+
+        def _export_cameras_csv(self) -> None:
+            out, _ = QFileDialog.getSaveFileName(self, "导出全量摄像头台账", "camera_ledger_export.csv", "CSV (*.csv)")
+            if out:
+                self.controller.export_cameras_csv(out)
+                QMessageBox.information(self, "导出成功", f"已保存至(备注置尾): {out}")
+
+    class ShiftHandoverWidget(QWidget):
+        """Tab 8: 值班员交接班日志、未闭环事项自动继承与联邦周期同步"""
+
+        def __init__(self, controller: OpsWorkbenchController, parent: Optional[QWidget] = None) -> None:
+            super().__init__(parent)
+            self.controller = controller
+            self._init_ui()
+
+        def _init_ui(self) -> None:
+            layout = QVBoxLayout(self)
+            bar = QHBoxLayout()
+            self.lbl_info = QLabel("交接班与联邦同步: 加载中...")
+            btn_create = QPushButton("创建交接班(继承未闭环)")
+            btn_ack = QPushButton("接班确认选中")
+            btn_sync = QPushButton("立即联邦同步一次")
+            btn_chunk = QPushButton("导出分卷备份 ZIP")
+            btn_refresh = QPushButton("刷新")
+
+            btn_create.clicked.connect(self._create_handover)
+            btn_ack.clicked.connect(self._ack_selected)
+            btn_sync.clicked.connect(self._sync_now)
+            btn_chunk.clicked.connect(self._export_chunked)
+            btn_refresh.clicked.connect(self.refresh_all)
+
+            bar.addWidget(self.lbl_info)
+            bar.addStretch()
+            for w in (btn_create, btn_ack, btn_sync, btn_chunk, btn_refresh):
+                bar.addWidget(w)
+            layout.addLayout(bar)
+
+            self.table = QTableWidget(0, 6)
+            self.table.setHorizontalHeaderLabels(["ID", "班次", "交班人", "接班人", "状态", "继承(工单/检修/告警)"])
+            self.table.setSelectionBehavior(QTableWidget.SelectRows)
+            self.table.setEditTriggers(QTableWidget.NoEditTriggers)
+            self.table.horizontalHeader().setStretchLastSection(True)
+            layout.addWidget(self.table)
+
+        def _ensure_auth(self) -> bool:
+            if self.controller.is_admin_authenticated:
+                return True
+            return AdminLoginDialog(self.controller, self).exec() == QDialog.Accepted
+
+        def refresh_all(self) -> None:
+            try:
+                rows = self.controller.list_shift_handovers()
+                sync_st = self.controller.get_federation_sync_status().get("scheduler", {})
+                self.lbl_info.setText(
+                    f"联邦同步: {'运行中' if sync_st.get('running') else '待机'}(累计{sync_st.get('total_syncs', 0)}次) | 交接班记录: {len(rows)} 条"
+                )
+                self.table.setRowCount(len(rows))
+                for r, h in enumerate(rows):
+                    carried = f"{h.get('carried_tickets_count', 0)}/{h.get('carried_windows_count', 0)}/{h.get('carried_alerts_count', 0)}"
+                    vals = [str(h["id"]), h["shift_name"], h["outgoing_actor"], h["incoming_actor"], h["status"], carried]
+                    for c, v in enumerate(vals):
+                        self.table.setItem(r, c, QTableWidgetItem(v))
+            except Exception as exc:
+                QMessageBox.warning(self, "刷新失败", str(exc))
+
+        def _create_handover(self) -> None:
+            if not self._ensure_auth():
+                return
+            res = self.controller.create_shift_handover(shift_name="交接班", incoming_actor="operator", summary_note="桌面端创建")
+            if res.get("http_status") == 201:
+                self.refresh_all()
+
+        def _ack_selected(self) -> None:
+            row = self.table.currentRow()
+            if row < 0 or not self._ensure_auth():
+                return
+            hid = int(self.table.item(row, 0).text())
+            if self.controller.acknowledge_shift_handover(hid, note="桌面端接班确认").get("http_status") == 200:
+                self.refresh_all()
+
+        def _sync_now(self) -> None:
+            if not self._ensure_auth():
+                return
+            res = self.controller.configure_federation_sync({"run_now": True})
+            if res.get("ok"):
+                QMessageBox.information(self, "同步完成", "已完成一轮联邦节点巡检快照落库。")
+                self.refresh_all()
+
+        def _export_chunked(self) -> None:
+            if not self._ensure_auth():
+                return
+            out, _ = QFileDialog.getSaveFileName(self, "导出分卷备份归档", "ops_chunked_backup.zip", "ZIP (*.zip)")
+            if out:
+                res = self.controller.export_chunked_backup(out, chunk_size_kb=64)
+                if res.get("ok"):
+                    QMessageBox.information(self, "分卷导出完成", f"分片数: {res.get('parts')}\nSHA-256: {res.get('source_sha256')}")
+
+    class ComplianceAndRulesWidget(QWidget):
+        """Tab 9: 扩展字段校验规则配置、合规体检与一键预检/回填"""
+
+        def __init__(self, controller: OpsWorkbenchController, parent: Optional[QWidget] = None) -> None:
+            super().__init__(parent)
+            self.controller = controller
+            self._init_ui()
+
+        def _init_ui(self) -> None:
+            layout = QVBoxLayout(self)
+            bar = QHBoxLayout()
+            self.lbl_summary = QLabel("合规总览: 加载中...")
+            btn_add = QPushButton("新增/更新规则")
+            btn_del = QPushButton("删除选中规则")
+            btn_dry = QPushButton("预检回填(dry_run)")
+            btn_apply = QPushButton("一键补默认值")
+            btn_refresh = QPushButton("刷新")
+
+            btn_add.clicked.connect(self._add_sample_rule)
+            btn_del.clicked.connect(self._delete_selected)
+            btn_dry.clicked.connect(lambda: self._remediate(True))
+            btn_apply.clicked.connect(lambda: self._remediate(False))
+            btn_refresh.clicked.connect(self.refresh_all)
+
+            bar.addWidget(self.lbl_summary)
+            bar.addStretch()
+            for w in (btn_add, btn_del, btn_dry, btn_apply, btn_refresh):
+                bar.addWidget(w)
+            layout.addLayout(bar)
+
+            self.table = QTableWidget(0, 6)
+            self.table.setHorizontalHeaderLabels(["ID", "字段名", "类型", "正则/枚举值", "级别", "启用"])
+            self.table.setSelectionBehavior(QTableWidget.SelectRows)
+            self.table.setEditTriggers(QTableWidget.NoEditTriggers)
+            self.table.horizontalHeader().setStretchLastSection(True)
+            layout.addWidget(self.table)
+
+        def _ensure_auth(self) -> bool:
+            if self.controller.is_admin_authenticated:
+                return True
+            return AdminLoginDialog(self.controller, self).exec() == QDialog.Accepted
+
+        def refresh_all(self) -> None:
+            try:
+                cs = self.controller.get_compliance_summary()
+                rules = self.controller.list_field_rules()
+                self.lbl_summary.setText(
+                    f"台账质量分: {cs.get('quality_score', '-')} | 字段违规: {cs.get('field_rule_violations', 0)} | 规则数: {len(rules)}"
+                )
+                self.table.setRowCount(len(rules))
+                for r, rule in enumerate(rules):
+                    vals = [
+                        str(rule["id"]),
+                        rule["field_name"],
+                        rule["rule_type"],
+                        rule["pattern_or_values"],
+                        rule["severity"],
+                        "是" if rule["enabled"] else "否",
+                    ]
+                    for c, v in enumerate(vals):
+                        self.table.setItem(r, c, QTableWidgetItem(v))
+            except Exception as exc:
+                QMessageBox.warning(self, "刷新失败", str(exc))
+
+        def _add_sample_rule(self) -> None:
+            if not self._ensure_auth():
+                return
+            self.controller.upsert_field_rule({"field_name": "供电方式", "rule_type": "enum", "pattern_or_values": "PoE,AC220"})
+            self.refresh_all()
+
+        def _delete_selected(self) -> None:
+            row = self.table.currentRow()
+            if row < 0 or not self._ensure_auth():
+                return
+            rid = int(self.table.item(row, 0).text())
+            if self.controller.delete_field_rule(rid).get("http_status") == 200:
+                self.refresh_all()
+
+        def _remediate(self, dry_run: bool) -> None:
+            if not self._ensure_auth():
+                return
+            res = self.controller.apply_field_rule_defaults(dry_run=dry_run)
+            QMessageBox.information(
+                self,
+                "预检结果" if dry_run else "批量回填完成",
+                f"涉及点位: {res.get('patched_cameras_count', 0)} | 人工复核正则项: {res.get('skipped_regex_count', 0)}",
+            )
+            self.refresh_all()
+
+    class OncallAndFirmwareWidget(QWidget):
+        """Tab 10: 值班排班路由、固件与配置基线审计及一键转计划检修窗口"""
+
+        def __init__(self, controller: OpsWorkbenchController, parent: Optional[QWidget] = None) -> None:
+            super().__init__(parent)
+            self.controller = controller
+            self._init_ui()
+
+        def _init_ui(self) -> None:
+            layout = QVBoxLayout(self)
+            bar = QHBoxLayout()
+            self.lbl_summary = QLabel("当班与固件合规: 加载中...")
+            btn_preview = QPushButton("预览当班路由")
+            btn_tickets = QPushButton("固件漂移一键建单")
+            btn_sched = QPushButton("转计划检修窗口")
+            btn_plan = QPushButton("导出整改计划 MD")
+            btn_refresh = QPushButton("刷新")
+
+            btn_preview.clicked.connect(self._preview_route)
+            btn_tickets.clicked.connect(self._create_drift_tickets)
+            btn_sched.clicked.connect(self._schedule_maintenance)
+            btn_plan.clicked.connect(self._export_upgrade_plan)
+            btn_refresh.clicked.connect(self.refresh_all)
+
+            bar.addWidget(self.lbl_summary)
+            bar.addStretch()
+            for w in (btn_preview, btn_tickets, btn_sched, btn_plan, btn_refresh):
+                bar.addWidget(w)
+            layout.addLayout(bar)
+
+            self.table = QTableWidget(0, 6)
+            self.table.setHorizontalHeaderLabels(["ID", "班次名称", "值班人", "绑定外发通道", "起止时段", "启用"])
+            self.table.setSelectionBehavior(QTableWidget.SelectRows)
+            self.table.setEditTriggers(QTableWidget.NoEditTriggers)
+            self.table.horizontalHeader().setStretchLastSection(True)
+            layout.addWidget(self.table)
+
+        def _ensure_auth(self) -> bool:
+            if self.controller.is_admin_authenticated:
+                return True
+            return AdminLoginDialog(self.controller, self).exec() == QDialog.Accepted
+
+        def refresh_all(self) -> None:
+            try:
+                summary = self.controller.get_oncall_summary()
+                roster = self.controller.list_oncall_shifts()
+                shifts = roster.get("items", [])
+                self.lbl_summary.setText(
+                    f"当班: {summary.get('oncall_actor', '-')} | 固件合规率: {summary.get('firmware_compliance_rate_pct', 100)}% | 待整改批次: {summary.get('firmware_upgrade_batches', 0)}"
+                )
+                self.table.setRowCount(len(shifts))
+                for r, s in enumerate(shifts):
+                    vals = [
+                        str(s["id"]),
+                        s["shift_name"],
+                        s["oncall_actor"],
+                        s.get("channel_name", ""),
+                        f"{s['start_hour']:02d}:00-{s['end_hour']:02d}:00",
+                        "是" if s["enabled"] else "否",
+                    ]
+                    for c, v in enumerate(vals):
+                        self.table.setItem(r, c, QTableWidgetItem(v))
+            except Exception as exc:
+                QMessageBox.warning(self, "刷新失败", str(exc))
+
+        def _preview_route(self) -> None:
+            try:
+                rp = self.controller.get_oncall_route_preview()
+                QMessageBox.information(
+                    self,
+                    "当班外发路由预览",
+                    f"当班人: {rp.get('oncall_actor')} | 命中通道数: {rp.get('matched_count')} | 降级兜底: {rp.get('fallback_used')}",
+                )
+            except Exception as exc:
+                QMessageBox.warning(self, "预览失败", str(exc))
+
+        def _create_drift_tickets(self) -> None:
+            if not self._ensure_auth():
+                return
+            res = self.controller.create_firmware_drift_tickets(dry_run=False)
+            QMessageBox.information(self, "固件漂移建单完成", f"新增/更新工单: {res.get('created_or_updated', 0)} 条")
+            self.refresh_all()
+
+        def _schedule_maintenance(self) -> None:
+            if not self._ensure_auth():
+                return
+            res = self.controller.schedule_firmware_maintenance(auto_silence=True, dry_run=False)
+            QMessageBox.information(
+                self,
+                "计划检修窗口已生成",
+                f"新建窗口: {res.get('created_count', 0)} 个 | 跳过已有活跃窗口: {res.get('skipped_count', 0)} 个",
+            )
+            self.refresh_all()
+
+        def _export_upgrade_plan(self) -> None:
+            out, _ = QFileDialog.getSaveFileName(self, "导出固件升级整改计划", "camera_firmware_upgrade_plan.md", "Markdown (*.md)")
+            if out:
+                md = self.controller.get_firmware_upgrade_plan(fmt="markdown")
+                with open(out, "w", encoding="utf-8") as f:
+                    f.write(md)
+                QMessageBox.information(self, "导出完成", f"整改计划已保存至 {out}")
+
+except ImportError:
+    AdminLoginDialog = None
+    Top5InfraredHotspotCard = None
+    CameraLedgerWidget = None
+    OpsKnowledgeBaseWidget = None
+    FederationAndAlertsWidget = None
+    PatrolAndTicketsWidget = None
+    NotificationAndBackupWidget = None
+    ShiftHandoverWidget = None
+    ComplianceAndRulesWidget = None
+    OncallAndFirmwareWidget = None
