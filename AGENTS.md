@@ -1,4 +1,4 @@
-# AGENTS.md — Codex Engineering Guide for `momontum/office` (`v5.7.0`, P1–P410)
+# AGENTS.md — Codex Engineering Guide for `momontum/office` (`v5.7.0`, P1–P411)
 
 This repository contains the complete **Windows 10 x64 Desktop Operations & Maintenance Workbench (`momontum/office`)**, its **200-endpoint LAN Governance & Streamable HTTP MCP Core Server**, its **Zero-Install LAN Read-Only Web Dashboard (`/dashboard`)**, and its **HarmonyOS Next ArkTS/ArkUI Companion Apps (`CamLedger Pro` & `NetOps Desk`)**.
 
@@ -15,7 +15,7 @@ python scripts/run_all_tests_offline.py
 # 2. Independent subprocess --headless daemon launch & SQLite bootstrap probe
 python scripts/verify_headless_launch.py
 
-# 3. Full pytest suite (requires pytest installed; 920+ tests across 40 test files)
+# 3. Full pytest suite (requires pytest installed; including first-run and support bundle checks)
 pytest
 
 # 4. Syntax preflight across all Python modules
@@ -84,7 +84,7 @@ iscc packaging\momontum_office_setup.iss
 - **Zero-Install Web Dashboard (`/dashboard`)**: `web_dashboard.py`
 - **HarmonyOS Next Apps (`CamLedger Pro` / `NetOps Desk`, 6 pages)**: `harmonyos/entry/src/main/ets/`
 - **Automated Verification & Release Tooling**: `smoke_gatekeeper.py`, `scripts/run_all_tests_offline.py`, `scripts/verify_headless_launch.py`, `scripts/verify_windows_exe.ps1`, `scripts/generate_perf_baseline.py`, `scripts/generate_release_manifest.py`
-- **Tests (40 suites)**: `tests/test_p206_p210_*.py` through `tests/test_p406_p410_*.py`
+- **Tests (including 40 milestone suites)**: `tests/test_p206_p210_*.py` through `tests/test_p406_p410_*.py`
 - **Packaging & CI**: `packaging/momontum_office.spec`, `packaging/momontum_office_setup.iss`, `scripts/manage_windows_service.ps1`, `.github/workflows/build-windows-exe.yml`
 
 ---

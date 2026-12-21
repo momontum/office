@@ -10,6 +10,7 @@ import threading
 import time
 import uuid
 from dataclasses import dataclass, field
+from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import parse_qs, urlparse
@@ -28,6 +29,7 @@ from retention_policy import RetentionConfig, inspect_retention_status, run_rete
 from runbook_engine import RunbookWorkflowEngine, get_runbook_execution, list_runbook_executions, save_runbook_execution
 from sync_bundle_service import export_encrypted_sync_bundle, import_encrypted_sync_bundle
 from support_bundle import build_support_bundle_zip, evaluate_site_health_check
+from support_snapshot import query_activity
 from tls_manager import build_server_ssl_context, inspect_certificate
 from web_dashboard import DASHBOARD_CSP, render_readonly_dashboard_html
 from backup_scheduler import AutoBackupScheduler
@@ -57,7 +59,7 @@ from escalation_scheduler import AlertEscalationScheduler
 from grafana_dashboard_v4 import build_grafana_dashboard_v4
 from milestone_signoff import build_200_endpoints_signoff, build_endpoint_stats, build_full_governance_snapshot, build_milestone_release_summary, build_p400_grand_signoff
 from periodic_ops_report import archive_periodic_ops_report, build_periodic_ops_report, build_periodic_ops_summary
-from scheduler_orchestrator import apply_scheduler_profile, batch_configure_schedulers, list_scheduler_profiles
+from scheduler_orchestrator import apply_scheduler_profile, batch_configure_schedulers, list_scheduler_profiles, scheduler_statuses
 from qa_batch_apply_service import apply_orphan_remediation_drafts
 from sync_preview_session import apply_stored_sync_preview, create_and_store_sync_preview, list_sync_previews
 from thermal_cabinet_overrides import list_cabinet_threshold_overrides, remove_cabinet_threshold_override, set_cabinet_threshold_override
@@ -368,9 +370,11 @@ class OpsRepository:
         with self._lock:
             return inspect_sqlite_meta(self._conn, self.db_path)
 
-    def create_sanitized_backup(self, *, mask_ips: bool = True, actor: str = "admin") -> Tuple[bytes, Dict[str, Any]]:
+    def create_sanitized_backup(self, *, mask_ips: bool = True, actor: str = "admin",
+                                diagnostic_only: bool = False) -> Tuple[bytes, Dict[str, Any]]:
         with self._lock:
-            return export_sanitized_backup_zip(self._conn, mask_ips=mask_ips, actor=actor)
+            return export_sanitized_backup_zip(self._conn, mask_ips=mask_ips, actor=actor,
+                                               diagnostic_only=diagnostic_only)
 
     def diagnose_ir_capture(self, *, active_probe: bool = False) -> Dict[str, Any]:
         return run_capture_diagnostics(
@@ -769,6 +773,10 @@ class OpsRepository:
     def get_cabinet_sla_report(self) -> Dict[str, Any]:
         with self._lock:
             return build_cabinet_sla_report(self._conn)
+
+    def support_activity(self, now: datetime) -> Tuple[dict, dict]:
+        with self._lock:
+            return query_activity(self._conn, now)
 
     def close(self) -> None:
         with self._lock:
@@ -2505,13 +2513,7 @@ class _OpsRequestHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/v1/system/schedulers":
-            scheds = {
-                "patrol": self.server.patrol_scheduler.status_dict(),
-                "backup": self.server.backup_scheduler.status_dict(),
-                "federation_sync": self.server.federation_sync.status_dict(),
-                "alert_escalation": self.server.escalation_scheduler.status_dict(),
-                "report_archive": self.server.archive_scheduler.status_dict(),
-            }
+            scheds = scheduler_statuses(self.server)
             running_cnt = sum(1 for v in scheds.values() if v.get("running"))
             self._send_json(
                 200,

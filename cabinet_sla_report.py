@@ -136,8 +136,12 @@ def render_cabinet_sla_csv(report: Dict[str, Any]) -> bytes:
     w = csv.writer(buf, lineterminator="\r\n")
     w.writerow(["汇集屏柜", "在线数", "总点位数", "可用率(%)", "红外越限次数", "活跃工单", "已闭环工单", "MTTR(分钟)", "SLA等级"])
     for i in report.get("items", []):
+        # A cabinet label is user input. Spreadsheet programs can evaluate CSV cells.
+        cabinet = str(i["cabinet"])
+        if cabinet.lstrip().startswith(("=", "+", "-", "@", "＝", "＋", "－", "＠")):
+            cabinet = "'" + cabinet
         w.writerow([
-            i["cabinet"],
+            cabinet,
             i["online_cameras"],
             i["total_cameras"],
             i["availability_pct"],

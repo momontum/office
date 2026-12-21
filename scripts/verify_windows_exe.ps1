@@ -25,7 +25,7 @@ $BaseUrl = "http://127.0.0.1:$Port"
 
 Write-Host "[P231] Starting $ExePath --headless --host 127.0.0.1 --port $Port --db $TempDb"
 $Proc = Start-Process -FilePath $ExePath `
-    -ArgumentList "--headless", "--host", "127.0.0.1", "--port", "$Port", "--db", "$TempDb" `
+    -ArgumentList "--headless", "--host", "127.0.0.1", "--port", "$Port", "--db", ('"' + $TempDb + '"') `
     -PassThru -WindowStyle Hidden
 
 try {
@@ -62,12 +62,12 @@ try {
         }
     }
 
-    # 校验 45 端点目录
+    # 校验实际注册的端点目录
     $Routes = (Invoke-RestMethod -Uri "$BaseUrl/api/v1/governance/routes" -TimeoutSec 5)
-    if ($Routes.count -lt 45) {
-        throw "Expected 45 governance routes, got $($Routes.count)"
+    if ($Routes.count -ne 200 -or @($Routes.routes).Count -ne 200) {
+        throw "Expected 200 governance routes, got $($Routes.count)"
     }
-    Write-Host "[P231] Governance catalog verified: 45 endpoints"
+    Write-Host "[P231] Governance catalog verified: $($Routes.count) endpoints"
 
     # 校验 Prometheus /metrics
     $Metrics = (Invoke-WebRequest -Uri "$BaseUrl/metrics" -UseBasicParsing -TimeoutSec 5).Content
@@ -79,24 +79,35 @@ try {
     # 校验 Streamable HTTP MCP initialize + DELETE
     $InitBody = '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"clientInfo":{"name":"ps1-verify","version":"2.5"}}}'
     $McpResp = Invoke-WebRequest -Uri "$BaseUrl/mcp" -Method Post -ContentType "application/json" -Body $InitBody -UseBasicParsing -TimeoutSec 5
-    $Sid = $McpResp.Headers["Mcp-Session-Id"]
-    if (-not $Sid) {
+    # PowerShell 7 returns a collection. Sending the collection itself can stringify
+    # it as a type name instead of the session ID.
+    $Ids = @($McpResp.Headers["Mcp-Session-Id"])
+    if ($Ids.Count -ne 1 -or [string]::IsNullOrWhiteSpace($Ids[0])) {
         throw "MCP initialize did not return Mcp-Session-Id header"
     }
+    $Sid = ([string]$Ids[0]).Trim()
     $DelResp = Invoke-WebRequest -Uri "$BaseUrl/mcp" -Method Delete -Headers @{ "Mcp-Session-Id" = $Sid } -UseBasicParsing -TimeoutSec 5
-    if ($DelResp.StatusCode -ne 200) {
+    if ($DelResp.StatusCode -ne 200 -or ($DelResp.Content | ConvertFrom-Json).terminated -cne $Sid) {
         throw "MCP session teardown failed with $($DelResp.StatusCode)"
     }
-    Write-Host "[P231] MCP session lifecycle verified (sid=$Sid)"
+    Write-Host "[P231] MCP session lifecycle verified"
     Write-Host "[P231] ALL WINDOWS EXE LAUNCH CHECKS PASSED"
 }
 finally {
     if ($Proc -and -not $Proc.HasExited) {
         Write-Host "[P231] Stopping process PID=$($Proc.Id)"
-        Stop-Process -Id $Proc.Id -Force -ErrorAction SilentlyContinue
+        if ($PSVersionTable.PSVersion.Major -ge 7) {
+            $Proc.Kill($true) # Includes the PyInstaller child that holds the database open.
+        } else {
+            Stop-Process -Id $Proc.Id -Force -ErrorAction SilentlyContinue
+        }
         $Proc.WaitForExit(3000) | Out-Null
     }
-    if (Test-Path $TempDir) {
-        Remove-Item -Path $TempDir -Recurse -Force -ErrorAction SilentlyContinue
+    if (Test-Path -LiteralPath $TempDir) {
+        $ResolvedTemp = (Resolve-Path -LiteralPath $TempDir).Path
+        if ((Split-Path $ResolvedTemp -Parent) -eq (Resolve-Path -LiteralPath $env:TEMP).Path -and
+            (Split-Path $ResolvedTemp -Leaf) -match '^momontum_exe_verify_[a-f0-9]{32}$') {
+            Remove-Item -LiteralPath $ResolvedTemp -Recurse -Force -ErrorAction SilentlyContinue
+        }
     }
 }

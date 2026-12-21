@@ -1,6 +1,7 @@
 """P213 + P226: momontum/office Windows 10 x64 PySide6 全功能运维工作台组件与无头控制器"""
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import urllib.error
@@ -424,6 +425,8 @@ class OpsWorkbenchController:
             err = json.loads(raw.decode("utf-8")) if raw else {}
             err["http_status"] = code
             return err
+        if hashlib.sha256(raw).hexdigest() != hdrs.get("x-support-bundle-sha256"):
+            return {"ok": False, "http_status": code, "error": "SUPPORT_BUNDLE_HASH_MISMATCH"}
         with open(output_zip_path, "wb") as f:
             f.write(raw)
         return {

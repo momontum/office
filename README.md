@@ -25,6 +25,14 @@ python -m desktop.main_app --headless --host 127.0.0.1 --port 8765
 
 访问 [本地看板](http://127.0.0.1:8765/dashboard)。工作台默认使用本地 SQLite 数据库。需要自定义配置时，复制 `ops_workbench_config.example.json` 为 `ops_workbench_config.json`。请勿提交数据库、运行配置、证书和诊断包。
 
+## 离线诊断包 v2
+
+登录管理员账号后，可从桌面端的抓图故障诊断页导出，也可以调用 `POST /api/v1/diagnostics/support-bundle`。客户端在写入文件前比对响应头 `X-Support-Bundle-SHA256`。
+
+- `diagnostics/weekly.json` 和 `monthly.json` 按 UTC 本周一或本月一日零时起算，分别统计巡检完成、工单创建和解决次数。每份报告的 `current` 是导出时的即时指标。
+- `diagnostics/cabinet_sla.csv` 包含屏柜可用率和平均修复时间（分钟）。`schedulers.json` 和 `endpoints.json` 记录五个调度器的状态、最近运行时间与接口分类汇总。
+- `manifest.json` 记录 13 个文件的字节数和 SHA-256。校验函数 `verify_support_bundle_zip` 也能读取旧版 v1。内嵌 SQLite 仅保留脱敏台账样本，恢复数据请使用备份功能。包内仍有屏柜名称、网段和审计账号，分享前请复核。
+
 ## 验证
 
 TLS 检查需要 OpenSSL。Windows 也可使用 Git for Windows 自带的版本。离线检查在临时数据库中生成随机测试账号。

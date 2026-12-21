@@ -758,7 +758,7 @@ CREATE TABLE thermal_profiles (
 | 73 | `ADM-07` | `POST` | `/api/v1/auth/users` | `auth` | No | `bearer_admin` | `P271` | 创建或更新 RBAC 账号密码与角色 |
 | 74 | `SEC-01` | `GET` | `/api/v1/security/tls-status` | `security` | Yes | `lan_only` | `P272` | 查询当前局域网 HTTPS/TLS 状态与证书 SHA-256 指纹 |
 | 75 | `DIA-01` | `GET` | `/api/v1/diagnostics/health-check` | `diagnostics` | Yes | `lan_only` | `P273` | 执行 8 维度全站健康体检并输出 0-100 健康分 |
-| 76 | `DIA-02` | `POST` | `/api/v1/diagnostics/support-bundle` | `diagnostics` | No | `bearer_admin` | `P273` | 导出包含脱敏库、审计与体检结果的一键诊断支持包 ZIP |
+| 76 | `DIA-02` | `POST` | `/api/v1/diagnostics/support-bundle` | `diagnostics` | No | `bearer_admin` | `P273` | 导出诊断包 v2，包含体检、脱敏样本、周期摘要、屏柜 SLA、调度器和端点统计 |
 | 77 | `ADM-08` | `POST` | `/api/v1/auth/unlock` | `auth` | No | `bearer_admin` | `P276` | 管理员提前解除因多次登录失败触发防爆破锁定的 RBAC 账号 |
 | 78 | `MCP-05` | `GET` | `/api/v1/mcp/capabilities` | `mcp` | Yes | `lan_only` | `P277` | 查询 MCP Server 完整 Tools、Resources 与 Prompts 能力目录 |
 | 79 | `GOV-08` | `GET` | `/api/v1/governance/audit-logs/export` | `governance` | Yes | `bearer_admin` | `P281` | 按条件筛选并导出 UTF-8 BOM 持久化安全审计日志 CSV |

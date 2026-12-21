@@ -4,12 +4,22 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import sqlite3
+import zlib
 import time
 import zipfile
 from typing import Any, Dict, List, Tuple
 
 from backup_service import verify_backup_zip
 from governance_catalog import validate_catalog
+from support_snapshot import SNAPSHOT_FILES, build_snapshot
+
+
+_BASE_FILES = {
+    "health_check.json", "governance_policy.json", "tls_status.json", "sqlite_meta.json",
+    "capture_diagnostics.json", "retention_status.json", "audit_logs.json", "sanitized_backup.zip",
+}
+_FORMAT_FILES = {"ops-support-bundle-v1": _BASE_FILES, "ops-support-bundle-v2": _BASE_FILES | SNAPSHOT_FILES}
 
 
 def evaluate_site_health_check(server: Any) -> Dict[str, Any]:
@@ -105,11 +115,23 @@ def build_support_bundle_zip(server: Any, *, actor: str = "admin") -> Tuple[byte
     """打包一站式排障支持包 ZIP（含全站体检、安全策略、脱敏热备、抓图诊断、审计日志与每文件 SHA-256 清单）。"""
     health = evaluate_site_health_check(server)
     sqlite_meta = server.repo.get_backup_meta()
+    sqlite_meta.pop("db_path", None)
     diag = server.repo.diagnose_ir_capture(active_probe=False)
+    diag["findings"] = [
+        {k: f[k] for k in ("code", "severity", "camera_id", "action") if k in f}
+        for f in diag["findings"]
+    ]
+    diag["recommended_kb"] = [{"id": k["id"]} for k in diag["recommended_kb"]]
     retention = server.repo.get_retention_status(snapshot_dir=server.snapshot_dir)
-    audits = server.auth.list_audit_logs(limit=200)
-    sanitized_zip, _ = server.repo.create_sanitized_backup(mask_ips=True, actor=actor)
-    tls_info = getattr(server, "tls_info", {"enabled": False})
+    retention.pop("snapshot_dir", None)
+    audits = [
+        {k: row[k] for k in ("ts", "actor", "action", "outcome") if k in row}
+        for row in server.auth.list_audit_logs(limit=200)
+    ]
+    sanitized_zip, _ = server.repo.create_sanitized_backup(mask_ips=True, actor=actor, diagnostic_only=True)
+    tls_info = {k: v for k, v in (getattr(server, "tls_info", None) or {}).items()
+                if k in {"fingerprint_sha256", "not_before", "not_after"}}
+    tls_info["enabled"] = bool(getattr(server, "tls_enabled", False))
     policy_dict = {
         "read_only_mode": server.policy.read_only_mode,
         "allowed_cidrs": list(server.policy.allowed_cidrs),
@@ -127,12 +149,13 @@ def build_support_bundle_zip(server: Any, *, actor: str = "admin") -> Tuple[byte
         "sanitized_backup.zip": sanitized_zip,
     }
 
+    entries.update(build_snapshot(server, health))
     files_meta = {
         name: {"size_bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}
         for name, raw in entries.items()
     }
     manifest = {
-        "format": "ops-support-bundle-v1",
+        "format": "ops-support-bundle-v2",
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "generated_by": actor,
         "health_score": health["score"],
@@ -154,29 +177,45 @@ def build_support_bundle_zip(server: Any, *, actor: str = "admin") -> Tuple[byte
 
 def verify_support_bundle_zip(bundle_bytes: bytes) -> Dict[str, Any]:
     """离线校验 Support Bundle ZIP 的全部条目 SHA-256 与内嵌脱敏数据库完整性。"""
-    with zipfile.ZipFile(io.BytesIO(bundle_bytes), "r") as zf:
-        names = set(zf.namelist())
-        if "manifest.json" not in names:
-            return {"valid": False, "error": "MISSING_MANIFEST"}
-        manifest = json.loads(zf.read("manifest.json").decode("utf-8"))
-        mismatched: List[str] = []
-        missing: List[str] = []
-        for fname, fmeta in manifest.get("files", {}).items():
-            if fname not in names:
-                missing.append(fname)
-                continue
-            actual = hashlib.sha256(zf.read(fname)).hexdigest()
-            if actual != fmeta["sha256"]:
-                mismatched.append(fname)
-        if missing or mismatched:
-            return {"valid": False, "missing": missing, "mismatched": mismatched}
+    try:
+        with zipfile.ZipFile(io.BytesIO(bundle_bytes), "r") as zf:
+            return _verify_members(zf)
+    except (ValueError, TypeError, KeyError, AttributeError, RuntimeError, OSError, EOFError,
+            zipfile.BadZipFile, sqlite3.Error, zlib.error):
+        return {"valid": False, "error": "INVALID_BUNDLE"}
 
-        backup_check = verify_backup_zip(zf.read("sanitized_backup.zip"))
-        return {
-            "valid": bool(backup_check.get("valid")),
-            "file_count": len(manifest.get("files", {})),
-            "health_score": manifest.get("health_score"),
-            "health_grade": manifest.get("health_grade"),
-            "backup_verified": bool(backup_check.get("valid")),
-            "sample_ips": backup_check.get("sample_ips", []),
-        }
+
+def _verify_members(zf: zipfile.ZipFile) -> Dict[str, Any]:
+    names = set(zf.namelist())
+    if len(names) != len(zf.infolist()):
+        return {"valid": False, "error": "DUPLICATE_ENTRY"}
+    if "manifest.json" not in names:
+        return {"valid": False, "error": "MISSING_MANIFEST"}
+    manifest = json.loads(zf.read("manifest.json").decode("utf-8"))
+    required = _FORMAT_FILES.get(manifest.get("format"))
+    if not required or set(manifest.get("files", {})) != required:
+        return {"valid": False, "error": "INVALID_MANIFEST"}
+    if names - {"manifest.json"} - required:
+        return {"valid": False, "error": "UNLISTED_ENTRY"}
+    mismatched: List[str] = []
+    missing: List[str] = []
+    for fname, fmeta in manifest.get("files", {}).items():
+        if fname not in names:
+            missing.append(fname)
+            continue
+        actual = hashlib.sha256(zf.read(fname)).hexdigest()
+        if actual != fmeta["sha256"] or zf.getinfo(fname).file_size != fmeta["size_bytes"]:
+            mismatched.append(fname)
+    if missing or mismatched:
+        return {"valid": False, "missing": missing, "mismatched": mismatched}
+
+    backup_check = verify_backup_zip(zf.read("sanitized_backup.zip"))
+    return {
+        "valid": bool(backup_check.get("valid")),
+        "format": manifest["format"],
+        "file_count": len(required),
+        "health_score": manifest.get("health_score"),
+        "health_grade": manifest.get("health_grade"),
+        "backup_verified": bool(backup_check.get("valid")),
+        "sample_ips": backup_check.get("sample_ips", []),
+    }

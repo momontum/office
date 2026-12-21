@@ -116,7 +116,7 @@ GOVERNANCE_ENDPOINTS: Tuple[EndpointContract, ...] = (
     EndpointContract("ADM-07", "POST", "/api/v1/auth/users", "auth", "创建或更新 RBAC 账号密码与角色", False, "bearer_admin", "P271"),
     EndpointContract("SEC-01", "GET", "/api/v1/security/tls-status", "security", "查询当前局域网 HTTPS/TLS 状态与证书 SHA-256 指纹", True, "lan_only", "P272"),
     EndpointContract("DIA-01", "GET", "/api/v1/diagnostics/health-check", "diagnostics", "执行 8 维度全站健康体检并输出 0-100 健康分", True, "lan_only", "P273"),
-    EndpointContract("DIA-02", "POST", "/api/v1/diagnostics/support-bundle", "diagnostics", "导出包含脱敏库、审计与体检结果的一键诊断支持包 ZIP", False, "bearer_admin", "P273"),
+    EndpointContract("DIA-02", "POST", "/api/v1/diagnostics/support-bundle", "diagnostics", "导出诊断包 v2，包含体检、脱敏样本、周期摘要、屏柜 SLA、调度器和端点统计", False, "bearer_admin", "P273"),
 
     # 13. v3.1.0 RBAC Lockout Recovery & MCP Resources/Prompts Capabilities (2 -> Total 78 Endpoints)
     EndpointContract("ADM-08", "POST", "/api/v1/auth/unlock", "auth", "管理员提前解除因多次登录失败触发防爆破锁定的 RBAC 账号", False, "bearer_admin", "P276"),

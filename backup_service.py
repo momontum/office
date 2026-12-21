@@ -66,39 +66,54 @@ def export_sanitized_backup_zip(
     *,
     mask_ips: bool = True,
     actor: str = "admin",
+    diagnostic_only: bool = False,
 ) -> Tuple[bytes, Dict[str, Any]]:
     """ADM-04: 使用 SQLite Online Backup API 克隆到临时文件 -> 脱敏 -> 打包 ZIP + manifest.json (含 SHA-256)。"""
     with tempfile.TemporaryDirectory(prefix="ops_backup_") as tmpdir:
         snap_path = os.path.join(tmpdir, "ops_sanitized.sqlite3")
         dst = sqlite3.connect(snap_path)
         try:
-            conn.backup(dst)
-            dst.row_factory = sqlite3.Row
-            cur = dst.cursor()
-
-            # 对 camera_ledger 中的 IP、备注与扩展 JSON 脱敏
-            rows = cur.execute("SELECT id, ip_address, remark, custom_attrs_json FROM camera_ledger").fetchall()
-            masked_count = 0
-            for r in rows:
-                new_ip = _mask_ip(r["ip_address"]) if mask_ips else r["ip_address"]
-                new_remark = _mask_sensitive_text(r["remark"] or "")
-                new_custom = _mask_sensitive_text(r["custom_attrs_json"] or "{}")
-                cur.execute(
-                    "UPDATE camera_ledger SET ip_address=?, remark=?, custom_attrs_json=? WHERE id=?",
-                    (new_ip, new_remark, new_custom, r["id"]),
+            if diagnostic_only:
+                # A support ZIP can leave the site. Do not clone user hashes, webhooks,
+                # audit payloads, archived reports, revision histories or free-form notes.
+                dst.execute("CREATE TABLE camera_ledger (id INTEGER PRIMARY KEY, cabinet TEXT, "
+                            "channel_no TEXT, status TEXT, ip_address TEXT, remark TEXT DEFAULT '', "
+                            "custom_attrs_json TEXT DEFAULT '{}')")
+                rows = conn.execute("SELECT id, cabinet, channel_no, status, ip_address "
+                                    "FROM camera_ledger WHERE deleted_at IS NULL")
+                inserted = dst.executemany(
+                    "INSERT INTO camera_ledger(id, cabinet, channel_no, status, ip_address) VALUES (?,?,?,?,?)",
+                    ((cid, cabinet, channel, status, _mask_ip(ip)) for cid, cabinet, channel, status, ip in rows),
                 )
-                masked_count += 1
+                masked_count = inserted.rowcount
+            else:
+                conn.backup(dst)
+                dst.row_factory = sqlite3.Row
+                cur = dst.cursor()
 
-            # 对知识库中的潜在敏感凭据脱敏
-            kb_rows = cur.execute("SELECT id, solution FROM kb_articles").fetchall()
-            for kr in kb_rows:
-                cur.execute(
-                    "UPDATE kb_articles SET solution=? WHERE id=?",
-                    (_mask_sensitive_text(kr["solution"] or ""), kr["id"]),
-                )
+                # 对 camera_ledger 中的 IP、备注与扩展 JSON 脱敏
+                rows = cur.execute("SELECT id, ip_address, remark, custom_attrs_json FROM camera_ledger").fetchall()
+                masked_count = 0
+                for r in rows:
+                    new_ip = _mask_ip(r["ip_address"]) if mask_ips else r["ip_address"]
+                    new_remark = _mask_sensitive_text(r["remark"] or "")
+                    new_custom = _mask_sensitive_text(r["custom_attrs_json"] or "{}")
+                    cur.execute(
+                        "UPDATE camera_ledger SET ip_address=?, remark=?, custom_attrs_json=? WHERE id=?",
+                        (new_ip, new_remark, new_custom, r["id"]),
+                    )
+                    masked_count += 1
+
+                # 对知识库中的潜在敏感凭据脱敏
+                kb_rows = cur.execute("SELECT id, solution FROM kb_articles").fetchall()
+                for kr in kb_rows:
+                    cur.execute(
+                        "UPDATE kb_articles SET solution=? WHERE id=?",
+                        (_mask_sensitive_text(kr["solution"] or ""), kr["id"]),
+                    )
 
             dst.commit()
-            cur.execute("VACUUM;")
+            dst.execute("VACUUM;")
             dst.commit()
         finally:
             dst.close()
@@ -108,7 +123,7 @@ def export_sanitized_backup_zip(
 
         db_sha256 = hashlib.sha256(db_bytes).hexdigest()
         manifest = {
-            "format": "ops-sanitized-backup-v1",
+            "format": "ops-diagnostic-sample-v1" if diagnostic_only else "ops-sanitized-backup-v1",
             "exported_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             "exported_by": actor,
             "mask_ips": mask_ips,

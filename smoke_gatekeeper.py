@@ -692,6 +692,7 @@ def run_smoke_gate(base_url: str) -> Dict[str, Any]:
             c_hc == 200 and 0 <= int(hc.get("score", -1)) <= 100 and hc.get("grade") in ("A", "B", "C", "D")
             and c_sb == 200 and "x-support-bundle-sha256" in {k.lower(): v for k, v in h_sb.items()}
             and ver.get("valid") is True and ver.get("backup_verified") is True
+            and ver.get("format") == "ops-support-bundle-v2" and ver.get("file_count") == 13
         )
         return ok, f"score={hc.get('score')}({hc.get('grade')}), bundle_files={ver.get('file_count')}, verified={ver.get('valid')}"
 

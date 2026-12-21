@@ -1,3 +1,10 @@
+## P411 · 诊断支持包 v2（未发布）
+
+- 管理员可导出每周、每月活动统计，屏柜 SLA 与 MTTR、五个调度器和端点分类快照。校验器兼容 v1。
+- 诊断样本只保留必要台账列。客户端在写入前核对下载摘要。
+- 首次使用需在本机初始化管理员。已部署的旧账号请手动更换密码。
+- 更新 Windows 验证脚本，核对全部 200 条路由和 MCP 会话关闭结果。
+
 # Changelog — momontum/office & CamLedger Pro / NetOps Desk
 
 ## [5.7.0] - 2026-12-20 (P406–P410 · 200-Endpoint Century-Double Milestone)

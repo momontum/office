@@ -1,4 +1,4 @@
-"""P247: 离线/无 pytest 环境一键全量验收执行器（实跑 248 组回归矩阵 + 26 项最终冒烟门禁）"""
+"""P247: 离线/无 pytest 环境一键全量验收执行器（实跑 558 组回归矩阵 + 154 项冒烟门禁）"""
 from __future__ import annotations
 
 import json

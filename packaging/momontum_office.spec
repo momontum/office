@@ -32,6 +32,7 @@ a = Analysis(
         'web_dashboard',
         'tls_manager',
         'support_bundle',
+        'support_snapshot',
         'mcp_resources_prompts',
         'outbound_notifier',
         'backup_scheduler',

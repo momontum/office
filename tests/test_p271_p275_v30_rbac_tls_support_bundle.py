@@ -139,7 +139,7 @@ def test_p273_site_health_check_and_support_bundle_verification():
             res = ctrl.export_support_bundle(out_zip)
             assert res["ok"] is True and os.path.exists(out_zip)
             ver = verify_support_bundle_zip(open(out_zip, "rb").read())
-            assert ver["valid"] is True and ver["file_count"] == 8 and ver["backup_verified"] is True
+            assert ver["valid"] is True and ver["file_count"] == 13 and ver["backup_verified"] is True
             assert all("*.*" in ip for ip in ver["sample_ips"])
     finally:
         srv.shutdown(); srv.server_close(); repo.close()

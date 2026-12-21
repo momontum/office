@@ -67,6 +67,10 @@ def _get_scheduler_map(server: Any) -> Dict[str, Any]:
     }
 
 
+def scheduler_statuses(server: Any) -> Dict[str, Dict[str, Any]]:
+    return {key: scheduler.status_dict() for key, scheduler in _get_scheduler_map(server).items()}
+
+
 def list_scheduler_profiles() -> List[Dict[str, Any]]:
     return [dict(v) for v in SCHEDULER_PROFILES.values()]
 
