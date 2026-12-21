@@ -1,0 +1,26 @@
+# Workstation state and diagnostic exports
+/ops_workbench_config.json
+*.sqlite*
+*.db
+*.db-*
+*.bak
+*.zip
+*.log
+*.pem
+*.key
+*.pfx
+.env
+.env.*
+/backups/
+/snapshots/
+/smoke_gate_report.json
+
+# Python and Windows build output
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+build/
+dist/
+*.egg-info/
