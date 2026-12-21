@@ -78,7 +78,7 @@ def launch_desktop_gui(
         Top5InfraredHotspotCard,
     )
 
-    app = QApplication(sys.argv)
+    app = QApplication.instance() or QApplication(sys.argv)
     while not auth.list_users():
         password, ok = QInputDialog.getText(
             None, "首次启动", "请设置本机 admin 密码（至少 12 个字符）", QLineEdit.Password

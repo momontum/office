@@ -71,7 +71,10 @@ def export_sanitized_backup_zip(
     """ADM-04: 使用 SQLite Online Backup API 克隆到临时文件 -> 脱敏 -> 打包 ZIP + manifest.json (含 SHA-256)。"""
     with tempfile.TemporaryDirectory(prefix="ops_backup_") as tmpdir:
         snap_path = os.path.join(tmpdir, "ops_sanitized.sqlite3")
-        dst = sqlite3.connect(snap_path)
+        # In-memory diagnostics avoid temporary database locks on Windows. Python
+        # 3.10 and SQLite builds without serialize() retain the file-backed path.
+        in_memory = diagnostic_only and hasattr(sqlite3.Connection, "serialize")
+        dst = sqlite3.connect(":memory:" if in_memory else snap_path)
         try:
             if diagnostic_only:
                 # A support ZIP can leave the site. Do not clone user hashes, webhooks,
@@ -81,11 +84,16 @@ def export_sanitized_backup_zip(
                             "custom_attrs_json TEXT DEFAULT '{}')")
                 rows = conn.execute("SELECT id, cabinet, channel_no, status, ip_address "
                                     "FROM camera_ledger WHERE deleted_at IS NULL")
-                inserted = dst.executemany(
-                    "INSERT INTO camera_ledger(id, cabinet, channel_no, status, ip_address) VALUES (?,?,?,?,?)",
-                    ((cid, cabinet, channel, status, _mask_ip(ip)) for cid, cabinet, channel, status, ip in rows),
-                )
-                masked_count = inserted.rowcount
+                writer = dst.cursor()
+                try:
+                    writer.executemany(
+                        "INSERT INTO camera_ledger(id, cabinet, channel_no, status, ip_address) VALUES (?,?,?,?,?)",
+                        ((cid, cab, channel, status, _mask_ip(ip)) for cid, cab, channel, status, ip in rows),
+                    )
+                    masked_count = writer.rowcount
+                finally:
+                    writer.close()
+                    rows.close()
             else:
                 conn.backup(dst)
                 dst.row_factory = sqlite3.Row
@@ -112,14 +120,19 @@ def export_sanitized_backup_zip(
                         (_mask_sensitive_text(kr["solution"] or ""), kr["id"]),
                     )
 
+                cur.close()
             dst.commit()
-            dst.execute("VACUUM;")
-            dst.commit()
+            if in_memory:
+                db_bytes = dst.serialize()
+            else:
+                dst.execute("VACUUM;").close()
+                dst.commit()
         finally:
             dst.close()
 
-        with open(snap_path, "rb") as f:
-            db_bytes = f.read()
+        if not in_memory:
+            with open(snap_path, "rb") as f:
+                db_bytes = f.read()
 
         db_sha256 = hashlib.sha256(db_bytes).hexdigest()
         manifest = {

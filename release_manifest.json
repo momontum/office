@@ -1,8 +1,8 @@
 {
   "release": "v5.7.0",
-  "generated_at": "2026-12-21T09:00:26Z",
-  "file_count": 163,
-  "total_bytes": 1592728,
+  "generated_at": "2026-12-21T09:11:16Z",
+  "file_count": 164,
+  "total_bytes": 1596624,
   "files": [
     {
       "path": ".gitattributes",
@@ -26,8 +26,8 @@
     },
     {
       "path": "README.md",
-      "size_bytes": 3316,
-      "sha256": "306b5fd535c6d9ba7a2a56122d0cebf2af5df48a65e3c66cb9ffa45fee11d633"
+      "size_bytes": 3340,
+      "sha256": "4f2865f4e8dcbc7a4ea515fb105b8f0f906ee14f01078b59ed30893e553fc1ff"
     },
     {
       "path": "admin_auth.py",
@@ -56,8 +56,8 @@
     },
     {
       "path": "backup_service.py",
-      "size_bytes": 7888,
-      "sha256": "fde8e8c991f53b4b8b3fddd284994ea26896e5ae35a525ecc6132f45b10e96b7"
+      "size_bytes": 8481,
+      "sha256": "603dfeea0da3150e3c68d299a77893d180c92215f7561aac330658f83e30c610"
     },
     {
       "path": "cabinet_sla_report.py",
@@ -421,8 +421,8 @@
     },
     {
       "path": ".github/workflows/build-windows-exe.yml",
-      "size_bytes": 2523,
-      "sha256": "9f6f79d2394e0f3b2a5fa1dc61c827ef28578bbbc127965c0fddf6006b6460b6"
+      "size_bytes": 2727,
+      "sha256": "8369ac17d924ccbcea05059e57293c8c9f0e53abbd1f508bd9f01e8e0db0e32b"
     },
     {
       "path": "desktop/__init__.py",
@@ -436,8 +436,8 @@
     },
     {
       "path": "desktop/main_app.py",
-      "size_bytes": 13785,
-      "sha256": "d29d4991bf6c957103a50fb5521bc089a162eb7450b0a4f2a932c01ba4a6073f"
+      "size_bytes": 13812,
+      "sha256": "aab1cecb5ae6661174e54115c189d3466f9a1b79c53fd754af253a91e8c8e042"
     },
     {
       "path": "desktop/ops_dashboard_widgets.py",
@@ -578,6 +578,11 @@
       "path": "scripts/run_all_tests_offline.py",
       "size_bytes": 1618,
       "sha256": "3ffc09cccab69ba06a8623d5b7f40556610dc7dfb95a84e01cd5a605bd2a8161"
+    },
+    {
+      "path": "scripts/verify_desktop_startup.py",
+      "size_bytes": 3048,
+      "sha256": "5555268f7075ff7468470052dc965128c54d18820ea87b9b90611e4999c515f5"
     },
     {
       "path": "scripts/verify_headless_launch.py",

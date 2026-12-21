@@ -27,7 +27,7 @@ python -m desktop.main_app --headless --host 127.0.0.1 --port 8765
 
 ## 离线诊断包 v2
 
-登录管理员账号后，可从桌面端的抓图故障诊断页导出，也可以调用 `POST /api/v1/diagnostics/support-bundle`。客户端在写入文件前比对响应头 `X-Support-Bundle-SHA256`。
+登录管理员账号后，可点击桌面端顶部工具栏的「一键诊断支持包」导出，也可以调用 `POST /api/v1/diagnostics/support-bundle`。客户端在写入文件前比对响应头 `X-Support-Bundle-SHA256`。
 
 - `diagnostics/weekly.json` 和 `monthly.json` 按 UTC 本周一或本月一日零时起算，分别统计巡检完成、工单创建和解决次数。每份报告的 `current` 是导出时的即时指标。
 - `diagnostics/cabinet_sla.csv` 包含屏柜可用率和平均修复时间（分钟）。`schedulers.json` 和 `endpoints.json` 记录五个调度器的状态、最近运行时间与接口分类汇总。
