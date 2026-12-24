@@ -978,8 +978,10 @@ CREATE TABLE thermal_profiles (
 
 ### 推荐交给 Codex 立即推进的后续任务（按优先级排序）
 
-1. **P411 · 离线诊断支持包 v2（`support_bundle.py` 增强）**：将周报/月报摘要、汇集屏柜 SLA/MTTR CSV、五大调度器实时状态与 200 端点统计快照纳入 `POST /api/v1/diagnostics/support-bundle` 导出的 ZIP 诊断包，并同步更新内部校验清单。
-2. **P412 · Web 大盘 v5.8 模式编排状态条与周报预览抽屉（`web_dashboard.py`）**：在 `/dashboard` 顶栏新增「周报/月报预览」只读抽屉与五大调度器运行态徽章（只读展示运行数 `X/5` 与各线程最后执行时间）。
+1. **P411 · 离线诊断支持包 v2（源码已实现）**：见 README 和 P411 测试；保留 Windows 打包与桌面验证作为发布门禁。
+   原始任务：**离线诊断支持包 v2（`support_bundle.py` 增强）**：将周报/月报摘要、汇集屏柜 SLA/MTTR CSV、五大调度器实时状态与 200 端点统计快照纳入 `POST /api/v1/diagnostics/support-bundle` 导出的 ZIP 诊断包，并同步更新内部校验清单。
+2. **P412 · Web 大盘模式编排状态条与周报预览抽屉（源码已实现，待 Windows CI）**：复用只读状态与周期报告接口，已新增 Python/Node 回归。
+   原始任务：**Web 大盘 v5.8 模式编排状态条与周报预览抽屉（`web_dashboard.py`）**：在 `/dashboard` 顶栏新增「周报/月报预览」只读抽屉与五大调度器运行态徽章（只读展示运行数 `X/5` 与各线程最后执行时间）。
 3. **P413 · 桌面端与鸿蒙端实机联调优化**：在 PySide6 Tab 6/Tab 10 增加「一键切换调度器模式（`day_ops`/`night_watch`/`maintenance_quiet`/`all_paused`）」与「导出周报/月报 Markdown」按钮；在鸿蒙 `MainTabsPage.ets` 增加周报 KPI 卡片与屏柜 SLA 跳转。
 4. **P414 · `mcp_http_server.py` 模块化路由拆分重构**：当前 `mcp_http_server.py` 约 209 KB，建议按功能域拆分为 `routes/` 子包（`routes/ledger.py`、`routes/telemetry.py`、`routes/federation.py`、`routes/reporting.py`、`routes/system.py`），保持 200 个端点行为与 712 项门禁零回归。
 5. **P415 · 真机红外相机驱动联调（`ir_camera_adapter.py`）**：针对现场海康/大华 ISAPI 鉴权（Digest Auth）与 RTSP-FFmpeg 超时重试参数补充实机集成配置模板与 Mock Digest 测试用例。

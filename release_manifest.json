@@ -1,8 +1,8 @@
 {
   "release": "v5.7.0",
-  "generated_at": "2026-12-21T09:11:16Z",
-  "file_count": 164,
-  "total_bytes": 1596624,
+  "generated_at": "2026-12-24T02:57:02Z",
+  "file_count": 166,
+  "total_bytes": 1612467,
   "files": [
     {
       "path": ".gitattributes",
@@ -21,13 +21,13 @@
     },
     {
       "path": "CHANGELOG.md",
-      "size_bytes": 38981,
-      "sha256": "0f8e5c78560ea8c9e5d9ae9110658f0155f516e1b436fb70edeeb0d8b7e37706"
+      "size_bytes": 39779,
+      "sha256": "40400afb2253e39b113108af7bed5b180856cd5de1299a4a416252e51962d722"
     },
     {
       "path": "README.md",
-      "size_bytes": 3340,
-      "sha256": "4f2865f4e8dcbc7a4ea515fb105b8f0f906ee14f01078b59ed30893e553fc1ff"
+      "size_bytes": 3848,
+      "sha256": "1bfb4538cdf523638b3ba8d00e89f7b7c83110573e3b3574219b513ed927d2a0"
     },
     {
       "path": "admin_auth.py",
@@ -291,8 +291,8 @@
     },
     {
       "path": "perf_baseline_report.json",
-      "size_bytes": 1392,
-      "sha256": "e8aa70ff9630e9b91e5011d14a22fdf7b2bc47a5fd14ab9cd8d0ed4a4110481b"
+      "size_bytes": 1379,
+      "sha256": "8bb19192bc29d6dec70a72536824510c5189780411f8f645329f05322259bd35"
     },
     {
       "path": "periodic_ops_report.py",
@@ -416,13 +416,13 @@
     },
     {
       "path": "web_dashboard.py",
-      "size_bytes": 26624,
-      "sha256": "c5bf654f6cac9e6a0ccf7d2040a008cf08374f781cd87cd67d578a0842eb8d5d"
+      "size_bytes": 32575,
+      "sha256": "731eb8b250f2b8cefb69a71cffa944a709e15b81a01f48bb91f4b16224dc2b17"
     },
     {
       "path": ".github/workflows/build-windows-exe.yml",
-      "size_bytes": 2727,
-      "sha256": "8369ac17d924ccbcea05059e57293c8c9f0e53abbd1f508bd9f01e8e0db0e32b"
+      "size_bytes": 3106,
+      "sha256": "e35c14b5e0a2ecc169ac2e800e6331b563703708c74c938178ea3539909832a6"
     },
     {
       "path": "desktop/__init__.py",
@@ -441,8 +441,8 @@
     },
     {
       "path": "desktop/ops_dashboard_widgets.py",
-      "size_bytes": 105384,
-      "sha256": "94e04d67bc4170657e71326c80d32f1482cd9c99bf1132e0c68b3e2098eb0e74"
+      "size_bytes": 105193,
+      "sha256": "6787569033e02245c304d6dd8955c831d2d6350f29ccfa9bda421bb47fd115a4"
     },
     {
       "path": "desktop/win_autostart.py",
@@ -451,8 +451,8 @@
     },
     {
       "path": "docs/CODEX_MASTER_HANDOVER.md",
-      "size_bytes": 86611,
-      "sha256": "fca833bc039320393c8cb578522b753ce7b1078d7c074f04b646047ab4df58c8"
+      "size_bytes": 86957,
+      "sha256": "99119c2ecb0fc1fbd4a95cfc644e2c3bbe8f67687abcc0428b6334b99457f998"
     },
     {
       "path": "docs/FINAL_SIGNOFF_P201_P248.md",
@@ -476,8 +476,8 @@
     },
     {
       "path": "docs/PERFORMANCE_BASELINE.md",
-      "size_bytes": 924,
-      "sha256": "62a0363515183335d128a1f61e2c09fe94010c963b3650745e66607511343186"
+      "size_bytes": 910,
+      "sha256": "191a21647e82092e96fec97b766862634de96f0b43449882766b3b8488a329b4"
     },
     {
       "path": "docs/V5_0_0_RELEASE_OVERVIEW.md",
@@ -588,6 +588,11 @@
       "path": "scripts/verify_headless_launch.py",
       "size_bytes": 3319,
       "sha256": "54fc7705340e8db7a04013e481e59c83b85428daf77973af9001f49ec258a09b"
+    },
+    {
+      "path": "scripts/verify_web_dashboard.mjs",
+      "size_bytes": 4634,
+      "sha256": "a1ddfd064bc872550d00f2afd406e9290ce3ed2c5ae7cdc09142c42a77f524ed"
     },
     {
       "path": "scripts/verify_windows_exe.ps1",
@@ -823,6 +828,11 @@
       "path": "tests/test_p411_support_bundle.py",
       "size_bytes": 7287,
       "sha256": "0a097ef9b3dab9aceedde5deeb13aacbf184f272578e8b298a264acf7784595d"
+    },
+    {
+      "path": "tests/test_p412_dashboard_readiness.py",
+      "size_bytes": 3445,
+      "sha256": "4c6f731298bca3db6dccc5048c9feadb1797d8e80538532daf2d42716ac514e6"
     }
   ]
 }

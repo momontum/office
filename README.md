@@ -33,6 +33,17 @@ python -m desktop.main_app --headless --host 127.0.0.1 --port 8765
 - `diagnostics/cabinet_sla.csv` 包含屏柜可用率和平均修复时间（分钟）。`schedulers.json` 和 `endpoints.json` 记录五个调度器的状态、最近运行时间与接口分类汇总。
 - `manifest.json` 记录 13 个文件的字节数和 SHA-256。校验函数 `verify_support_bundle_zip` 也能读取旧版 v1。内嵌 SQLite 仅保留脱敏台账样本，恢复数据请使用备份功能。包内仍有屏柜名称、网段和审计账号，分享前请复核。
 
+## Web 大盘周期报告与调度器状态（P412）
+
+访问 `/dashboard` 后可查看五大后台调度器运行数、各自最近执行记录，以及本周/本月周期报告预览（UTC 周期）。该页面只读取现有 LAN GET 端点，不在浏览器中启停调度器或归档报告；状态查询失败会明确提示不可用。报告正文以纯文本显示。
+
+独立回归检查：
+
+```bash
+python -m unittest tests.test_p412_dashboard_readiness -v
+node scripts/verify_web_dashboard.mjs
+```
+
 ## 验证
 
 TLS 检查需要 OpenSSL。Windows 也可使用 Git for Windows 自带的版本。离线检查在临时数据库中生成随机测试账号。

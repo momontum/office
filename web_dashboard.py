@@ -45,6 +45,10 @@ def render_readonly_dashboard_html(version: str = "5.7.0") -> str:
   button.secondary {{ background:#334155; }}
   .drawer {{ position:fixed; top:0; right:0; width:min(580px,96vw); height:100vh; background:#0b1220; border-left:1px solid #475569; z-index:99; padding:16px; display:none; flex-direction:column; gap:10px; box-shadow:-8px 0 24px rgba(0,0,0,0.45); }}
   .drawer.open {{ display:flex; }}
+  .scheduler-strip {{ display:flex; flex-wrap:wrap; gap:12px; align-items:center; }}
+  .scheduler-grid {{ display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:9px; margin-top:10px; }}
+  .scheduler-item {{ padding:8px; border:1px solid #334155; border-radius:6px; background:#0f172a; font-size:12px; overflow-wrap:anywhere; }}
+  .scheduler-item small {{ display:block; color:var(--muted); margin-top:5px; }}
   .drawer pre {{ flex:1; overflow:auto; background:#020617; border:1px solid #334155; border-radius:8px; padding:12px; font-size:12px; white-space:pre-wrap; margin:0; }}
 </style>
 </head>
@@ -56,6 +60,7 @@ def render_readonly_dashboard_html(version: str = "5.7.0") -> str:
     <span id="health-badge" class="badge badge-grade">全站体检: -</span>
     <span id="ready-badge" class="badge">检测中...</span>
     <button class="secondary" onclick="openPatrolDrawer()">巡检日报阅读</button>
+    <button class="secondary" onclick="openPeriodicDrawer()">周报 / 月报预览</button>
     <button class="secondary" onclick="openAuditDrawer()">安全审计摘要</button>
     <button class="secondary" onclick="openEscalationDrawer()">SLA 升级记录</button>
     <button class="secondary" onclick="openFirmwarePlanDrawer()">固件整改计划</button>
@@ -87,6 +92,15 @@ def render_readonly_dashboard_html(version: str = "5.7.0") -> str:
       <span>协议版本: <strong id="mcp-proto-ver">2025-03-26</strong></span>
       <span>快照磁盘: <strong id="kpi-storage">-</strong></span>
     </div>
+  </section>
+
+  <section class="card" aria-labelledby="scheduler-heading">
+    <div class="scheduler-strip">
+      <h2 id="scheduler-heading">后台调度器</h2>
+      <span id="scheduler-count" role="status" aria-live="polite">状态检测中…</span>
+      <button class="secondary" onclick="refreshSchedulerStatus()">刷新状态</button>
+    </div>
+    <div class="scheduler-grid" id="scheduler-grid"></div>
   </section>
 
   <section class="grid-2">
@@ -127,6 +141,23 @@ def render_readonly_dashboard_html(version: str = "5.7.0") -> str:
     </div>
   </section>
 </main>
+
+<!-- P412: 周报/月报只读预览 -->
+<aside id="periodic-report-drawer" class="drawer" aria-labelledby="periodic-report-heading">
+  <div class="card-head">
+    <h2 id="periodic-report-heading">周期运维报告</h2>
+    <button class="secondary" onclick="closeDrawers()">关闭</button>
+  </div>
+  <div class="scheduler-strip">
+    <label for="periodic-report-period">报告周期</label>
+    <select id="periodic-report-period" onchange="loadPeriodicReport()">
+      <option value="weekly">本周（UTC）</option>
+      <option value="monthly">本月（UTC）</option>
+    </select>
+    <button class="secondary" onclick="loadPeriodicReport()">刷新预览</button>
+  </div>
+  <pre id="periodic-report-content" role="status" aria-live="polite">选择报告周期</pre>
+</aside>
 
 <!-- P288: 最新巡检日报在线阅读抽屉 -->
 <aside id="patrol-report-drawer" class="drawer">
@@ -214,6 +245,15 @@ def render_readonly_dashboard_html(version: str = "5.7.0") -> str:
 <script>
 let cachedCameras = [];
 let activeTagCameraIds = null;
+let schedulerRequest = null;
+let periodicRequest = null;
+const schedulerFields = [
+  ['patrol', '定时巡检', 'last_run_at'],
+  ['backup', '自动热备', 'last_backup_at'],
+  ['federation_sync', '联邦同步', 'last_sync_at'],
+  ['alert_escalation', '告警升级', 'last_scan_at'],
+  ['report_archive', '报告归档', 'last_run_at']
+];
 
 function esc(s) {{
   return String(s ?? '').replace(/[&<>"']/g, m => ({{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}}[m]));
@@ -226,6 +266,89 @@ function closeDrawers() {{
   document.getElementById('firmware-plan-drawer').classList.remove('open');
   document.getElementById('report-archives-drawer').classList.remove('open');
   document.getElementById('cabinet-sla-drawer').classList.remove('open');
+  document.getElementById('periodic-report-drawer').classList.remove('open');
+  if (periodicRequest) periodicRequest.abort();
+  periodicRequest = null;
+  document.getElementById('periodic-report-content').textContent = '';
+}}
+
+function openPeriodicDrawer() {{
+  closeDrawers();
+  document.getElementById('periodic-report-drawer').classList.add('open');
+  return loadPeriodicReport();
+}}
+
+async function loadPeriodicReport() {{
+  const drawer = document.getElementById('periodic-report-drawer');
+  if (!drawer.classList.contains('open')) return;
+  if (periodicRequest) periodicRequest.abort();
+  const request = new AbortController();
+  periodicRequest = request;
+  const timer = setTimeout(() => request.abort(), 10000);
+  const pre = document.getElementById('periodic-report-content');
+  const period = document.getElementById('periodic-report-period').value;
+  const current = () => periodicRequest === request && drawer.classList.contains('open');
+  pre.textContent = '正在生成报告…';
+  try {{
+    if (!['weekly', 'monthly'].includes(period)) throw new Error('invalid period');
+    const response = await fetch('/api/v1/reports/periodic?period=' + period + '&format=markdown',
+      {{cache: 'no-store', signal: request.signal}});
+    if (!response.ok || !(response.headers.get('content-type') || '').includes('text/markdown')) {{
+      throw new Error('report unavailable');
+    }}
+    const report = await response.text();
+    if (current()) pre.textContent = report.trim().length ? report : '当前周期暂无报告内容。';
+  }} catch (_) {{
+    if (current()) pre.textContent = '无法读取周期报告，请检查连接后重试。';
+  }} finally {{
+    clearTimeout(timer);
+    if (periodicRequest === request) periodicRequest = null;
+  }}
+}}
+
+async function refreshSchedulerStatus() {{
+  if (schedulerRequest) schedulerRequest.abort();
+  const request = new AbortController();
+  schedulerRequest = request;
+  const timer = setTimeout(() => request.abort(), 10000);
+  const count = document.getElementById('scheduler-count');
+  const grid = document.getElementById('scheduler-grid');
+  count.textContent = '刷新中…';
+  grid.replaceChildren();
+  try {{
+    const response = await fetch('/api/v1/system/schedulers', {{cache: 'no-store', signal: request.signal}});
+    if (!response.ok) throw new Error('scheduler unavailable');
+    const data = await response.json();
+    if (schedulerRequest !== request) return;
+    if (data.ok !== true || data.total_schedulers !== schedulerFields.length ||
+      !data.schedulers || schedulerFields.some(([key]) => typeof data.schedulers[key]?.running !== 'boolean')) {{
+      throw new Error('invalid scheduler status');
+    }}
+    const running = schedulerFields.filter(([key]) => data.schedulers[key].running).length;
+    if (data.running_count !== running) throw new Error('inconsistent scheduler status');
+    count.textContent = `${{running}}/${{schedulerFields.length}} 运行中`;
+    for (const [key, label, timestamp] of schedulerFields) {{
+      const state = data.schedulers[key];
+      const card = document.createElement('div');
+      card.className = 'scheduler-item';
+      const title = document.createElement('strong');
+      title.className = state.running ? 'alert-ok' : '';
+      title.textContent = label + ' · ' + (state.running ? '运行中' : '已停止');
+      const last = document.createElement('small');
+      const at = state[timestamp];
+      last.textContent = '最近执行记录：' + (typeof at === 'string' && at ? at : '无');
+      card.append(title, last);
+      grid.append(card);
+    }}
+  }} catch (_) {{
+    if (schedulerRequest === request) {{
+      count.textContent = '状态不可用，请重试';
+      grid.replaceChildren();
+    }}
+  }} finally {{
+    clearTimeout(timer);
+    if (schedulerRequest === request) schedulerRequest = null;
+  }}
 }}
 
 async function openPatrolDrawer() {{
@@ -414,6 +537,7 @@ function renderCameraTable() {{
 }}
 
 async function refreshAll() {{
+  void refreshSchedulerStatus();
   try {{
     const [ready, routes, cams, hotspots, tickets, ret, health, tls, mcpCap, chs, bakSched, compSum, foPlan, oncallRes, fwRes] = await Promise.all([
       fetch('/api/v1/readyz').then(r => r.json()),
