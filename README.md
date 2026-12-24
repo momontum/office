@@ -33,6 +33,10 @@ python -m desktop.main_app --headless --host 127.0.0.1 --port 8765
 - `diagnostics/cabinet_sla.csv` 包含屏柜可用率和平均修复时间（分钟）。`schedulers.json` 和 `endpoints.json` 记录五个调度器的状态、最近运行时间与接口分类汇总。
 - `manifest.json` 记录 13 个文件的字节数和 SHA-256。校验函数 `verify_support_bundle_zip` 也能读取旧版 v1。内嵌 SQLite 仅保留脱敏台账样本，恢复数据请使用备份功能。包内仍有屏柜名称、网段和审计账号，分享前请复核。
 
+## 后端路由模块化（P414）
+
+`mcp_http_server.py` 保留 SQLite 仓库、MCP 协议、HTTP 请求安全入口和响应封装；`routes/` 按台账/知识库、遥测、联邦同步、报告巡检、系统治理、运维操作六个领域拆分 REST 业务。原有 200 个端点、鉴权规则、请求参数和响应契约保持不变。新增路由清单与权限回归检查；Windows 冻结打包显式包含各路由模块。
+
 ## Windows 与鸿蒙周期运维（P413）
 
 - Windows 第 6/10 个标签页提供五个调度器的实际运行数、四种模式预检与二次确认（管理员/运维员）、周报/月报 Markdown 原子导出。

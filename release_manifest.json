@@ -1,8 +1,8 @@
 {
   "release": "v5.7.0",
-  "generated_at": "2026-12-24T04:24:19Z",
-  "file_count": 168,
-  "total_bytes": 1634990,
+  "generated_at": "2026-12-24T07:13:09Z",
+  "file_count": 177,
+  "total_bytes": 1640903,
   "files": [
     {
       "path": ".gitattributes",
@@ -26,8 +26,8 @@
     },
     {
       "path": "README.md",
-      "size_bytes": 4537,
-      "sha256": "89c0cd50ffc715d01fccf10bd8b498473867604a333dbdc0a0b82515fd7c7caa"
+      "size_bytes": 4976,
+      "sha256": "515002a6ef43690aee6455e8688af6b9daa9d531bed3a30c8dfd9860184c4dfe"
     },
     {
       "path": "admin_auth.py",
@@ -231,8 +231,8 @@
     },
     {
       "path": "mcp_http_server.py",
-      "size_bytes": 209284,
-      "sha256": "fc535744b286d4e16d8025c0850e117d5dc02c0d270661461ba3f863d82b0041"
+      "size_bytes": 72614,
+      "sha256": "8f78f54972a91fb737cef5789ab731f5a4fc4d4c771ce3123c71cad0d8e6c684"
     },
     {
       "path": "mcp_resources_prompts.py",
@@ -291,8 +291,8 @@
     },
     {
       "path": "perf_baseline_report.json",
-      "size_bytes": 1377,
-      "sha256": "37dff399df0ba5bfb10f9159185c1f27415de8b69754cb32c91d60849cde531f"
+      "size_bytes": 1382,
+      "sha256": "891b29478f033720eb190edb8d58c883daa405f7dfd55b81191c1b10117d93a7"
     },
     {
       "path": "periodic_ops_report.py",
@@ -421,8 +421,8 @@
     },
     {
       "path": ".github/workflows/build-windows-exe.yml",
-      "size_bytes": 3238,
-      "sha256": "9ccf50fd420545243c402dc02e34ad2c3531d88369ebfef5143ee45b172d30b2"
+      "size_bytes": 3281,
+      "sha256": "c06af0c6f367fa00c0b1aaba5d93e60c4f0fff19eea38333ce0deee1e73d31c5"
     },
     {
       "path": "desktop/__init__.py",
@@ -451,8 +451,8 @@
     },
     {
       "path": "docs/CODEX_MASTER_HANDOVER.md",
-      "size_bytes": 87014,
-      "sha256": "8d11a8ab9e6ba710226b130ac274e946a2e17f4f0a211a0a65c16779ee62404d"
+      "size_bytes": 87024,
+      "sha256": "7abd7b36f91920032f794a4644f557b3ee3cee4df82c26307a318bb48e720126"
     },
     {
       "path": "docs/FINAL_SIGNOFF_P201_P248.md",
@@ -476,8 +476,8 @@
     },
     {
       "path": "docs/PERFORMANCE_BASELINE.md",
-      "size_bytes": 909,
-      "sha256": "c3b2a6684262971cca61dc418fdb9918e671d7437745ead0d28dd1365a9afe2d"
+      "size_bytes": 913,
+      "sha256": "8434c29223d32fc7aa7e362fbc65ae1c18625040952ec7d61b46d855c5144873"
     },
     {
       "path": "docs/V5_0_0_RELEASE_OVERVIEW.md",
@@ -546,13 +546,53 @@
     },
     {
       "path": "packaging/momontum_office.spec",
-      "size_bytes": 3214,
-      "sha256": "0fb82af8fe7dda4bd23c3df9444ed0e87333bbfa2595ec5e97887369ba840a33"
+      "size_bytes": 3421,
+      "sha256": "ef568e46004bf2aba46637c075f58d0a985b8953d569dfee27360058f9239719"
     },
     {
       "path": "packaging/momontum_office_setup.iss",
       "size_bytes": 1873,
       "sha256": "a77467a5c676212ec74761f7357fdff33b4cfbbbe58561af738bd692b4228ab5"
+    },
+    {
+      "path": "routes/__init__.py",
+      "size_bytes": 1812,
+      "sha256": "7b39f6328e73922dcd4151adba9590de0d3e362d54199f49a701c42046c44152"
+    },
+    {
+      "path": "routes/common.py",
+      "size_bytes": 1568,
+      "sha256": "0a9ae1589c0dcd6caa81b39d65beb064097bd7aab43d475121b675c0701915b5"
+    },
+    {
+      "path": "routes/federation.py",
+      "size_bytes": 14450,
+      "sha256": "2c1b0f468e2d66f0371a42e482e2d2729ff0db6bd1e07a9a269f7989eec65fa0"
+    },
+    {
+      "path": "routes/ledger.py",
+      "size_bytes": 23461,
+      "sha256": "753996598555381aacce8f1a7bea444ca3873e42b1a2176e7be3ece3ab9119c0"
+    },
+    {
+      "path": "routes/operations.py",
+      "size_bytes": 26724,
+      "sha256": "092585199d1f8015875df7ae005262b8b1fb1613b1b53283fa39e8740144b7a8"
+    },
+    {
+      "path": "routes/reporting.py",
+      "size_bytes": 15812,
+      "sha256": "3fcbd0a4237dd3137ac8e8ce5abf5e3ab5858a264b02b0e8e4bdabe4104433ad"
+    },
+    {
+      "path": "routes/system.py",
+      "size_bytes": 31411,
+      "sha256": "01d73db3b15dd3faa3e5c9091bfe1473f71b1e681b66a05cdd2b391b453b6056"
+    },
+    {
+      "path": "routes/telemetry.py",
+      "size_bytes": 20091,
+      "sha256": "53b5bbac19c5b0de70919c62e6660d92b668eb719046c52d0c320aea80acf14c"
     },
     {
       "path": "scripts/__init__.py",
@@ -843,6 +883,11 @@
       "path": "tests/test_p413_client_coordination.py",
       "size_bytes": 3607,
       "sha256": "4c5f54049867dd716ba976f3a5eaacec10a5e56cc5d2636c4c7446165d2784e2"
+    },
+    {
+      "path": "tests/test_p414_route_dispatch.py",
+      "size_bytes": 6546,
+      "sha256": "240402d1ec38f0908bdecd8ef7eb6dad53b40b0f5973fa8a74b3629289a06944"
     }
   ]
 }
