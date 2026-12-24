@@ -1,8 +1,8 @@
 {
   "release": "v5.7.0",
-  "generated_at": "2026-12-24T02:57:02Z",
-  "file_count": 166,
-  "total_bytes": 1612467,
+  "generated_at": "2026-12-24T04:24:19Z",
+  "file_count": 168,
+  "total_bytes": 1634990,
   "files": [
     {
       "path": ".gitattributes",
@@ -26,8 +26,8 @@
     },
     {
       "path": "README.md",
-      "size_bytes": 3848,
-      "sha256": "1bfb4538cdf523638b3ba8d00e89f7b7c83110573e3b3574219b513ed927d2a0"
+      "size_bytes": 4537,
+      "sha256": "89c0cd50ffc715d01fccf10bd8b498473867604a333dbdc0a0b82515fd7c7caa"
     },
     {
       "path": "admin_auth.py",
@@ -291,13 +291,13 @@
     },
     {
       "path": "perf_baseline_report.json",
-      "size_bytes": 1379,
-      "sha256": "8bb19192bc29d6dec70a72536824510c5189780411f8f645329f05322259bd35"
+      "size_bytes": 1377,
+      "sha256": "37dff399df0ba5bfb10f9159185c1f27415de8b69754cb32c91d60849cde531f"
     },
     {
       "path": "periodic_ops_report.py",
-      "size_bytes": 5434,
-      "sha256": "ef23d1bae0a8d57efc0c37fbbed1b68dee53d0be076424b6dfbe5cc9fcad17a4"
+      "size_bytes": 5933,
+      "sha256": "dc6acda182b336de2db6e3138d5e96934e3a4dbbd3b03ddde83b1931834832cd"
     },
     {
       "path": "pyproject.toml",
@@ -421,8 +421,8 @@
     },
     {
       "path": ".github/workflows/build-windows-exe.yml",
-      "size_bytes": 3106,
-      "sha256": "e35c14b5e0a2ecc169ac2e800e6331b563703708c74c938178ea3539909832a6"
+      "size_bytes": 3238,
+      "sha256": "9ccf50fd420545243c402dc02e34ad2c3531d88369ebfef5143ee45b172d30b2"
     },
     {
       "path": "desktop/__init__.py",
@@ -441,8 +441,8 @@
     },
     {
       "path": "desktop/ops_dashboard_widgets.py",
-      "size_bytes": 105193,
-      "sha256": "6787569033e02245c304d6dd8955c831d2d6350f29ccfa9bda421bb47fd115a4"
+      "size_bytes": 114012,
+      "sha256": "3275697a3c2fae8a411315a402e21d638f33522357b33e5f1ed35591a54a1237"
     },
     {
       "path": "desktop/win_autostart.py",
@@ -451,8 +451,8 @@
     },
     {
       "path": "docs/CODEX_MASTER_HANDOVER.md",
-      "size_bytes": 86957,
-      "sha256": "99119c2ecb0fc1fbd4a95cfc644e2c3bbe8f67687abcc0428b6334b99457f998"
+      "size_bytes": 87014,
+      "sha256": "8d11a8ab9e6ba710226b130ac274e946a2e17f4f0a211a0a65c16779ee62404d"
     },
     {
       "path": "docs/FINAL_SIGNOFF_P201_P248.md",
@@ -476,8 +476,8 @@
     },
     {
       "path": "docs/PERFORMANCE_BASELINE.md",
-      "size_bytes": 910,
-      "sha256": "191a21647e82092e96fec97b766862634de96f0b43449882766b3b8488a329b4"
+      "size_bytes": 909,
+      "sha256": "c3b2a6684262971cca61dc418fdb9918e671d7437745ead0d28dd1365a9afe2d"
     },
     {
       "path": "docs/V5_0_0_RELEASE_OVERVIEW.md",
@@ -506,8 +506,8 @@
     },
     {
       "path": "harmonyos/entry/src/main/ets/network/OpsGovernanceClient.ets",
-      "size_bytes": 19290,
-      "sha256": "bbf1210353b6fa18876598ddd0c9e133622fc6d1e1034b1f5ac7e5d81caded85"
+      "size_bytes": 21833,
+      "sha256": "e4f0a2627e06f9c5fb5d0fabe8248cb291f56fad0c596c1dcb1b9c27d4ae444f"
     },
     {
       "path": "harmonyos/entry/src/main/ets/pages/CamLedgerDashboardPage.ets",
@@ -516,8 +516,8 @@
     },
     {
       "path": "harmonyos/entry/src/main/ets/pages/MainTabsPage.ets",
-      "size_bytes": 5885,
-      "sha256": "ea2cd8ad442484d9ddd900b68138cba508210cb27e8657e530a028896c78a682"
+      "size_bytes": 8773,
+      "sha256": "5fba9fbe2c068d6dfd6c29292d424e84829f9a0d28ee828231c50888b980eeb4"
     },
     {
       "path": "harmonyos/entry/src/main/ets/pages/MaintenanceCalendarPage.ets",
@@ -581,8 +581,13 @@
     },
     {
       "path": "scripts/verify_desktop_startup.py",
-      "size_bytes": 3048,
-      "sha256": "5555268f7075ff7468470052dc965128c54d18820ea87b9b90611e4999c515f5"
+      "size_bytes": 4607,
+      "sha256": "3e39a6a545b911d7dcdce05cf963701c067bbeb459a4e9d35dab406b7d6e5495"
+    },
+    {
+      "path": "scripts/verify_harmony_p413.mjs",
+      "size_bytes": 1733,
+      "sha256": "72ddf871dc35b11f7f309f3660be47efb236b56e77f6b85e770cc433ed97f332"
     },
     {
       "path": "scripts/verify_headless_launch.py",
@@ -833,6 +838,11 @@
       "path": "tests/test_p412_dashboard_readiness.py",
       "size_bytes": 3445,
       "sha256": "4c6f731298bca3db6dccc5048c9feadb1797d8e80538532daf2d42716ac514e6"
+    },
+    {
+      "path": "tests/test_p413_client_coordination.py",
+      "size_bytes": 3607,
+      "sha256": "4c5f54049867dd716ba976f3a5eaacec10a5e56cc5d2636c4c7446165d2784e2"
     }
   ]
 }

@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
 
 from desktop.app_config import ConfigStore
 from desktop.main_app import launch_desktop_gui, start_embedded_server
-from desktop.ops_dashboard_widgets import AdminLoginDialog
+from desktop.ops_dashboard_widgets import AdminLoginDialog, SchedulerAndReportControls
 from support_bundle import verify_support_bundle_zip
 
 
@@ -45,6 +45,25 @@ def main() -> None:
             buttons["一键诊断支持包"].click()
             report = verify_support_bundle_zip(dest.read_bytes())
             assert report["valid"] and report["format"] == "ops-support-bundle-v2"
+            for tab_index in (5, 9):
+                controls = tabs.widget(tab_index).findChild(SchedulerAndReportControls)
+                assert controls is not None
+                actions = {b.text(): b for b in controls.findChildren(QPushButton)}
+                controls.profile.setCurrentIndex(controls.profile.findData("all_paused"))
+                with patch.object(controls.controller, "apply_scheduler_profile", wraps=controls.controller.apply_scheduler_profile) as apply:
+                    with patch.object(QMessageBox, "question", return_value=QMessageBox.No):
+                        actions["预检并切换模式"].click()
+                    assert [c.kwargs["dry_run"] for c in apply.call_args_list] == [True]
+                    apply.reset_mock()
+                    with patch.object(QMessageBox, "question", return_value=QMessageBox.Yes):
+                        actions["预检并切换模式"].click()
+                    assert [c.kwargs["dry_run"] for c in apply.call_args_list] == [True, False]
+                assert "0/5" in controls.status.text()
+                for label, period in (("周", "weekly"), ("月", "monthly")):
+                    output = Path(tmp) / f"{tab_index}_{period}.md"
+                    with patch.object(QFileDialog, "getSaveFileName", return_value=(str(output), "")):
+                        actions[f"导出{label}报 MD"].click()
+                    assert f"全站运维{label}报" in output.read_text(encoding="utf-8")
             inspected.append(tabs.count())
         except Exception as exc:
             errors.append(exc)
@@ -69,7 +88,7 @@ def main() -> None:
             if errors:
                 raise errors[0]
             assert inspected == [10]
-            print("Desktop verified: first-run setup, 10 tabs, admin login, v2 diagnostic export")
+            print("Desktop verified: first-run setup, 10 tabs, admin login, v2 diagnostic export, scheduler confirmation and periodic reports")
         finally:
             server.shutdown()
             worker.join(timeout=5)

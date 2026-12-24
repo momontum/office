@@ -3,12 +3,61 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
+import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Tuple
+
+
+SCHEDULER_NAMES = {
+    "patrol": "定时巡检",
+    "backup": "自动热备",
+    "federation_sync": "联邦同步",
+    "alert_escalation": "告警升级",
+    "report_archive": "报告归档",
+}
+SCHEDULER_MODES = {
+    "day_ops": "白班常态运维",
+    "night_watch": "夜间值守",
+    "maintenance_quiet": "计划检修静默",
+    "all_paused": "全部暂停",
+}
+
+
+def scheduler_status_count(states: Any) -> int:
+    """Reject incomplete/ambiguous readbacks rather than reporting false zero."""
+    if not isinstance(states, dict) or set(states) != set(SCHEDULER_NAMES):
+        raise ValueError("调度器状态不完整")
+    for state in states.values():
+        if not isinstance(state, dict) or type(state.get("running")) is not bool:
+            raise ValueError("调度器运行态无效")
+        interval = state.get("interval_sec")
+        if type(interval) not in (int, float) or not math.isfinite(interval) or interval <= 0:
+            raise ValueError("调度器间隔无效")
+    return sum(state["running"] for state in states.values())
+
+
+def scheduler_profile_preview(result: Dict[str, Any], profile: str) -> str:
+    """Use projected 'applied' values, not the API's actual running_count."""
+    if (profile not in SCHEDULER_MODES or result.get("http_status") != 200
+            or result.get("ok") is not True or result.get("dry_run") is not True
+            or result.get("profile") != profile):
+        raise ValueError("模式预检失败，未提交切换")
+    current, projected = result.get("schedulers"), result.get("applied")
+    before, after = scheduler_status_count(current), scheduler_status_count(projected)
+    if result.get("running_count") != before:
+        raise ValueError("模式预检状态不一致")
+    lines = [f"{SCHEDULER_MODES[profile]}：当前 {before}/5 → 预期 {after}/5 运行"]
+    for key, label in SCHEDULER_NAMES.items():
+        a, b = current[key], projected[key]
+        lines.append(f"{label}：{'运行' if a['running'] else '停止'} ({a['interval_sec']:g} 秒) → "
+                     f"{'运行' if b['running'] else '停止'} ({b['interval_sec']:g} 秒)")
+    lines.append("此操作影响巡检、告警升级、备份等后台任务。请确认现场运维安排；预检不是事务锁。")
+    return "\n".join(lines)
 
 
 @dataclass(frozen=True)
@@ -1289,6 +1338,27 @@ class OpsWorkbenchController:
             raise RuntimeError(f"Periodic ops report failed: HTTP {code}")
         return json.loads(raw.decode("utf-8")) if fmt == "json" else raw.decode("utf-8")
 
+    def export_periodic_ops_markdown(self, period: str, output_path: str) -> str:
+        if period not in ("weekly", "monthly"):
+            raise ValueError("报告周期无效")
+        report = self.get_periodic_ops_report(period=period, fmt="markdown")
+        if not isinstance(report, str) or not report.strip():
+            raise ValueError("报告内容为空")
+        # Only replace a user-selected file after fetching and writing a complete report.
+        dest = os.path.abspath(output_path)
+        pending = None
+        try:
+            with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", newline="\n",
+                                             dir=os.path.dirname(dest), delete=False) as stream:
+                pending = stream.name
+                stream.write(report)
+            os.replace(pending, dest)
+            pending = None
+        finally:
+            if pending is not None:
+                os.unlink(pending)
+        return dest
+
     def archive_periodic_ops_report(self, *, period: str = "weekly") -> Dict[str, Any]:
         _, data = self._call_json("/api/v1/reports/periodic/archive", method="POST", payload={"period": period})
         return data
@@ -1718,6 +1788,91 @@ try:
             res = self.controller.run_ir_capture(1, driver="simulated", simulate_mode="normal")
             QMessageBox.information(self, "抓图结果", json.dumps(res.get("capture", res), ensure_ascii=False, indent=2))
 
+    class SchedulerAndReportControls(QWidget):
+        """Shared P413 controls for the patrol and on-call tabs."""
+
+        def __init__(self, controller: OpsWorkbenchController, parent: Optional[QWidget] = None) -> None:
+            super().__init__(parent)
+            self.controller = controller
+            layout = QHBoxLayout(self)
+            layout.setContentsMargins(0, 0, 0, 0)
+            self.status = QLabel("调度器状态：待刷新")
+            self.profile = QComboBox()
+            self.profile.setObjectName("schedulerProfileMode")
+            self.profile.addItem("选择运行模式", "")
+            for key, label in SCHEDULER_MODES.items():
+                self.profile.addItem(label, key)
+            btn_refresh = QPushButton("刷新调度状态")
+            btn_apply = QPushButton("预检并切换模式")
+            btn_weekly = QPushButton("导出周报 MD")
+            btn_monthly = QPushButton("导出月报 MD")
+            btn_refresh.clicked.connect(self.refresh_status)
+            btn_apply.clicked.connect(self._preview_and_apply)
+            btn_weekly.clicked.connect(lambda: self._export("weekly"))
+            btn_monthly.clicked.connect(lambda: self._export("monthly"))
+            for widget in (self.status, btn_refresh, self.profile, btn_apply, btn_weekly, btn_monthly):
+                layout.addWidget(widget)
+
+        def refresh_status(self) -> None:
+            try:
+                state = self.controller.get_system_schedulers_overview()
+                count = scheduler_status_count(state.get("schedulers"))
+                if state.get("ok") is not True or state.get("total_schedulers") != 5 or state.get("running_count") != count:
+                    raise ValueError("状态不一致")
+                self.status.setText(f"调度器：{count}/5 运行中")
+            except Exception:
+                self.status.setText("调度器状态不可用")
+
+        def _preview_and_apply(self) -> None:
+            profile = self.profile.currentData()
+            if profile not in SCHEDULER_MODES:
+                QMessageBox.information(self, "选择模式", "请先选择运行模式。")
+                return
+            if not self.controller.is_admin_authenticated:
+                if AdminLoginDialog(self.controller, self).exec() != QDialog.Accepted:
+                    return
+            if self.controller.logged_in_role not in ("operator", "admin"):
+                QMessageBox.warning(self, "权限不足", "切换模式需要运维员或管理员权限。")
+                return
+            try:
+                preview_data = self.controller.apply_scheduler_profile(profile, dry_run=True)
+                preview = scheduler_profile_preview(preview_data, profile)
+            except Exception:
+                QMessageBox.warning(self, "预检失败", "无法获取完整预检结果，未提交切换。")
+                return
+            if QMessageBox.question(self, "确认调度器模式切换", preview,
+                                    QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
+                return
+            try:
+                result = self.controller.apply_scheduler_profile(profile, dry_run=False)
+                count = scheduler_status_count(result.get("schedulers"))
+                if (result.get("http_status") != 200 or result.get("ok") is not True
+                        or result.get("profile") != profile or result.get("dry_run") is not False
+                        or result.get("running_count") != count):
+                    raise ValueError("回执无效")
+                applied = result.get("schedulers")
+                # The confirmed preview is the target; do not silently confirm a changed mode.
+                for key, target in preview_data["applied"].items():
+                    if (applied[key]["running"] is not target["running"]
+                            or applied[key]["interval_sec"] != target["interval_sec"]):
+                        raise ValueError("部分调度器未达到预检目标")
+                QMessageBox.information(self, "已切换", f"{SCHEDULER_MODES[profile]}：{count}/5 运行中")
+            except Exception:
+                QMessageBox.warning(self, "请核实调度状态", "切换请求结果未确认，可能已部分生效。请刷新状态，不要直接重复提交。")
+            finally:
+                self.refresh_status()
+
+        def _export(self, period: str) -> None:
+            label = "周报" if period == "weekly" else "月报"
+            path, _ = QFileDialog.getSaveFileName(self, f"导出{label} Markdown", f"ops_{period}.md", "Markdown (*.md)")
+            if not path:
+                return
+            try:
+                self.controller.export_periodic_ops_markdown(period, path)
+                QMessageBox.information(self, "导出完成", f"{label}已保存（含当前状态快照，请妥善保管）。")
+            except Exception:
+                QMessageBox.warning(self, "导出失败", "未能保存报告，请检查连接及文件权限。")
+
     class PatrolAndTicketsWidget(QWidget):
         """Tab 6: 定时巡检日报生成 + Alertmanager 告警工单闭环确认/解决"""
 
@@ -1754,6 +1909,8 @@ try:
             for w in (btn_run, btn_sched, btn_exp_html, btn_ack, btn_resolve, btn_cleanup, btn_audit_csv, btn_refresh):
                 bar.addWidget(w)
             layout.addLayout(bar)
+            self.scheduler_controls = SchedulerAndReportControls(self.controller, self)
+            layout.addWidget(self.scheduler_controls)
 
             self.ticket_table = QTableWidget(0, 6)
             self.ticket_table.setHorizontalHeaderLabels(["工单ID", "状态", "级别", "告警名称", "屏柜/点位", "摘要与确认备注"])
@@ -1768,6 +1925,7 @@ try:
             return AdminLoginDialog(self.controller, self).exec() == QDialog.Accepted
 
         def refresh_all(self) -> None:
+            self.scheduler_controls.refresh_status()
             try:
                 runs = self.controller.list_patrol_runs(5).get("items", [])
                 if runs:
@@ -2161,6 +2319,8 @@ try:
             for w in (btn_preview, btn_tickets, btn_sched, btn_plan, btn_refresh):
                 bar.addWidget(w)
             layout.addLayout(bar)
+            self.scheduler_controls = SchedulerAndReportControls(self.controller, self)
+            layout.addWidget(self.scheduler_controls)
 
             self.table = QTableWidget(0, 6)
             self.table.setHorizontalHeaderLabels(["ID", "班次名称", "值班人", "绑定外发通道", "起止时段", "启用"])
@@ -2175,6 +2335,7 @@ try:
             return AdminLoginDialog(self.controller, self).exec() == QDialog.Accepted
 
         def refresh_all(self) -> None:
+            self.scheduler_controls.refresh_status()
             try:
                 summary = self.controller.get_oncall_summary()
                 roster = self.controller.list_oncall_shifts()
@@ -2236,6 +2397,7 @@ try:
 
 except ImportError:
     AdminLoginDialog = None
+    SchedulerAndReportControls = None
     Top5InfraredHotspotCard = None
     CameraLedgerWidget = None
     OpsKnowledgeBaseWidget = None
