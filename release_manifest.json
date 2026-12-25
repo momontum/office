@@ -1,8 +1,8 @@
 {
   "release": "v5.8.0",
-  "generated_at": "2026-12-25T13:28:47Z",
-  "file_count": 201,
-  "total_bytes": 1966116,
+  "generated_at": "2026-12-25T13:44:19Z",
+  "file_count": 202,
+  "total_bytes": 1978699,
   "files": [
     {
       "path": ".gitattributes",
@@ -17,7 +17,7 @@
     {
       "path": "AGENTS.md",
       "size_bytes": 6911,
-      "sha256": "d4b62e1c289449fec97b019a8159e7804414caefc040db3ce58c0d7fe11ad391"
+      "sha256": "57f5bcc775118b75f362ab9de6b56c283b980f8377c4138b0a8b365b72c6d6d9"
     },
     {
       "path": "CHANGELOG.md",
@@ -241,8 +241,8 @@
     },
     {
       "path": "mcp_http_server.py",
-      "size_bytes": 75723,
-      "sha256": "5adad3573f3c6a70e84a341ad8a32625835e014ac8e4b0b41eba2bef54d11c17"
+      "size_bytes": 76288,
+      "sha256": "6dafbcbfcd1ca44e648cd5d129792c6782be0ce106850b987396607a134ee298"
     },
     {
       "path": "mcp_resources_prompts.py",
@@ -301,8 +301,8 @@
     },
     {
       "path": "perf_baseline_report.json",
-      "size_bytes": 1380,
-      "sha256": "112286302221b9384179548c3e26c4d2e0f85e918ce30d94eae1aa6a8e393be0"
+      "size_bytes": 1379,
+      "sha256": "e9849e5abfaa4f2fe78ec8abf073c03606bf50337ba26c5cdae19c22f99af440"
     },
     {
       "path": "periodic_ops_report.py",
@@ -356,8 +356,8 @@
     },
     {
       "path": "schema_migrator.py",
-      "size_bytes": 27965,
-      "sha256": "dada6a3cb7e2fa1260faab434fcec6b6bce009c1da3abfbfff36ff2f369edb9f"
+      "size_bytes": 28390,
+      "sha256": "af06528250875ec6a3d7214e9cf2c04bba67207257e66674e345c3ae01694a74"
     },
     {
       "path": "security_audit_suite.py",
@@ -431,8 +431,8 @@
     },
     {
       "path": ".github/workflows/build-windows-exe.yml",
-      "size_bytes": 9817,
-      "sha256": "704dbafc4f12ae877aecc2dd0f819a21e5b3cd96c13358ca213ba7beb07826e3"
+      "size_bytes": 9842,
+      "sha256": "77710d4f8e859550cbb15eb0eb2b266fae6cf3dd092866ea35c8ba1b0f2fcd86"
     },
     {
       "path": "desktop/__init__.py",
@@ -441,8 +441,8 @@
     },
     {
       "path": "desktop/app_config.py",
-      "size_bytes": 5611,
-      "sha256": "ca7cd7bb4058f45fcb665d21e08301e02e5981608227a0cb5cea1ec17060d915"
+      "size_bytes": 5794,
+      "sha256": "8e10f0414f2f1e5c7fadbb4efe28880cd80651feab5eb5f0aa0664e1ea2004f8"
     },
     {
       "path": "desktop/install_guard.py",
@@ -456,8 +456,8 @@
     },
     {
       "path": "desktop/main_app.py",
-      "size_bytes": 20453,
-      "sha256": "02d430bf48016d9412f59a8d1713016a6ed2f2845d1af93c9693d4a646cf2937"
+      "size_bytes": 22771,
+      "sha256": "9e73aac3af0f921d20f6171d7f8b973bd62af43b606acab4d9ce11c3a9259c8a"
     },
     {
       "path": "desktop/ops_dashboard_widgets.py",
@@ -491,8 +491,8 @@
     },
     {
       "path": "docs/CODEX_MASTER_HANDOVER.md",
-      "size_bytes": 90842,
-      "sha256": "797ed0ea02fd87534be5b89da58d7bd9e3e7ebb678d00c7d1cc904f9ca0b0b2a"
+      "size_bytes": 91229,
+      "sha256": "9ea3c1fa9c0efb8eb69fdc04f59d05cf379cad4d0d6f2d75390b4c61889026fd"
     },
     {
       "path": "docs/FINAL_SIGNOFF_P201_P248.md",
@@ -516,8 +516,8 @@
     },
     {
       "path": "docs/PERFORMANCE_BASELINE.md",
-      "size_bytes": 911,
-      "sha256": "ce93f19e840a0e45c228f5cde2405dbcfbe9de8221bb2000e6210564a1730db5"
+      "size_bytes": 910,
+      "sha256": "d1a5f28320a472452b05ba01681e9827b33b15b5842042d10c374fd0057203cc"
     },
     {
       "path": "docs/V5_0_0_RELEASE_OVERVIEW.md",
@@ -531,8 +531,8 @@
     },
     {
       "path": "docs/WINDOWS_OPS_MANUAL.md",
-      "size_bytes": 9116,
-      "sha256": "53d9c0ddfd065515c2d5670eb3d70019fe21d2892db88581f6f0590b0096651a"
+      "size_bytes": 9533,
+      "sha256": "fe1d3249c1b5beab19e1b8832892b0de9489ca9092369d5fffc71850ea9edac3"
     },
     {
       "path": "docs/openapi_v5_7_0.json",
@@ -711,8 +711,8 @@
     },
     {
       "path": "scripts/verify_windows_installer.ps1",
-      "size_bytes": 8961,
-      "sha256": "e0a0ca10ec325b2e48903b74c89bc0859ec61730f2c7e58be444e3448592433a"
+      "size_bytes": 12087,
+      "sha256": "69c6aafe0ed51882d0333d53497ef81cb42acef7416729092ebac6420185830d"
     },
     {
       "path": "tests/__init__.py",
@@ -1008,6 +1008,11 @@
       "path": "tests/test_p424_monitoring_performance.py",
       "size_bytes": 4556,
       "sha256": "bfb2cda6ec6e8a563c6234d60178152a37a592c87a3d39969d1c119854d2ac68"
+    },
+    {
+      "path": "tests/test_p425_windows_stability.py",
+      "size_bytes": 5139,
+      "sha256": "4d53a3f892fcb37c46fb3dddee4a6fd14636d63cd203eaacf4801b5c066ecd40"
     }
   ]
 }

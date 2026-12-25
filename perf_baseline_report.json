@@ -1,6 +1,6 @@
 {
   "version": "5.8.0",
-  "generated_at": "2026-12-25T13:28:46Z",
+  "generated_at": "2026-12-25T13:44:19Z",
   "sla_passed": true,
   "sla_targets": {
     "single_endpoint_p95_ms": 100.0,
@@ -10,45 +10,45 @@
   "endpoints": {
     "GET /api/v1/readyz": {
       "iterations": 30,
-      "p50_ms": 2.1,
-      "p95_ms": 6.46,
-      "max_ms": 13.89
+      "p50_ms": 1.91,
+      "p95_ms": 3.47,
+      "max_ms": 4.07
     },
     "GET /api/v1/cameras": {
       "iterations": 30,
-      "p50_ms": 1.27,
-      "p95_ms": 1.51,
-      "max_ms": 2.16
+      "p50_ms": 1.4,
+      "p95_ms": 2.62,
+      "max_ms": 4.26
     },
     "GET /metrics": {
       "iterations": 30,
-      "p50_ms": 1.92,
-      "p95_ms": 3.57,
-      "max_ms": 3.95
+      "p50_ms": 1.71,
+      "p95_ms": 2.34,
+      "max_ms": 3.21
     },
     "GET /api/v1/ir/hotspots": {
       "iterations": 30,
-      "p50_ms": 1.42,
-      "p95_ms": 2.67,
-      "max_ms": 3.02
+      "p50_ms": 1.32,
+      "p95_ms": 3.24,
+      "max_ms": 7.36
     },
     "GET /api/v1/ir/capture-diagnostics": {
       "iterations": 30,
-      "p50_ms": 1.45,
-      "p95_ms": 3.26,
-      "max_ms": 3.39
+      "p50_ms": 1.49,
+      "p95_ms": 3.4,
+      "max_ms": 3.85
     },
     "POST /mcp (tools/call JSON)": {
       "iterations": 30,
-      "p50_ms": 1.33,
-      "p95_ms": 2.57,
-      "max_ms": 2.66
+      "p50_ms": 1.24,
+      "p95_ms": 1.93,
+      "max_ms": 2.03
     },
     "POST /mcp (tools/call SSE)": {
       "iterations": 30,
-      "p50_ms": 1.33,
-      "p95_ms": 1.98,
-      "max_ms": 2.12
+      "p50_ms": 1.37,
+      "p95_ms": 3.15,
+      "max_ms": 4.61
     }
   },
   "wal_concurrency_12w_96r": {
@@ -57,10 +57,10 @@
     "total_requests": 96,
     "error_count": 0,
     "errors_sample": [],
-    "wall_ms": 1048.64,
-    "rps": 91.5,
-    "p50_ms": 33.2,
-    "p95_ms": 88.19,
-    "max_ms": 1041.46
+    "wall_ms": 1042.17,
+    "rps": 92.1,
+    "p50_ms": 29.05,
+    "p95_ms": 90.81,
+    "max_ms": 1024.18
   }
 }

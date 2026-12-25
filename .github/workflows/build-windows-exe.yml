@@ -163,7 +163,7 @@ jobs:
           & $iscc packaging/momontum_office_setup.iss
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
-      - name: Verify Windows installer, upgrade and uninstall
+      - name: Verify Windows installer, legacy SQLite migration, upgrade and uninstall
         timeout-minutes: 8
         shell: pwsh
         run: |

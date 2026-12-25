@@ -66,7 +66,31 @@ try {
     $env:OFFICE_INSTALLER_DB = Join-Path $data 'ops_ledger.sqlite3'
     $config = Join-Path $data 'ops_workbench_config.json'
     $env:OFFICE_INSTALLER_CONFIG = $config
-    python -c "import os; from mcp_http_server import OpsRepository; from desktop.app_config import ConfigStore,WorkbenchConfig; r=OpsRepository(os.environ['OFFICE_INSTALLER_DB']); r.create_camera({'cabinet':'CI','channel_no':'CI-1','camera_name':'installer-fixture','ip_address':'10.10.0.8'}); r.close(); ConfigStore(os.environ['OFFICE_INSTALLER_CONFIG']).save(WorkbenchConfig(theme='dark'))"
+    @'
+from contextlib import closing
+import os
+import sqlite3
+
+from desktop.app_config import ConfigStore, WorkbenchConfig
+from schema_migrator import MIGRATIONS
+
+with closing(sqlite3.connect(os.environ["OFFICE_INSTALLER_DB"])) as conn, conn:
+    conn.execute("CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY, name TEXT, applied_at TEXT)")
+    for version, name, migrate in MIGRATIONS:
+        if version > 25:
+            break
+        migrate(conn)
+        conn.execute("INSERT INTO schema_migrations VALUES (?, ?, 'fixture')", (version, name))
+    conn.execute(
+        "INSERT INTO camera_ledger(cabinet,channel_no,camera_name,ip_address) "
+        "VALUES ('CI','CI-1','installer-fixture','10.10.0.8')"
+    )
+    conn.execute(
+        "INSERT INTO ir_hotspots(camera_name,cabinet,max_temp_c,threshold_c,sampled_at) "
+        "VALUES ('installer-fixture','CI',81,75,'2026-12-25T08:00:00Z')"
+    )
+ConfigStore(os.environ["OFFICE_INSTALLER_CONFIG"]).save(WorkbenchConfig(theme="dark"))
+'@ | python -
     if ($LASTEXITCODE) { throw "Fixture creation failed" }
     $captureDir = Join-Path $data 'snapshots\ops_ledger.sqlite3'
     New-Item -ItemType Directory -Path $captureDir -Force | Out-Null
@@ -98,6 +122,46 @@ try {
         Start-Sleep -Milliseconds 400
     }
     if (-not $ready) { throw "Installed EXE did not open existing data" }
+    $migration = Invoke-RestMethod -Uri 'http://127.0.0.1:18767/api/v1/system/migrations' -TimeoutSec 5
+    $hotspots = Invoke-RestMethod -Uri 'http://127.0.0.1:18767/api/v1/ir/hotspots?limit=5' -TimeoutSec 5
+    if (-not $migration.up_to_date -or $migration.current_version -lt 26 -or
+        $hotspots.items[0].camera_name -cne 'installer-fixture' -or $hotspots.items[0].max_temp_c -ne 81) {
+        throw "Installed EXE did not migrate the old ledger and retain the historical sample"
+    }
+    $backup = @(Get-ChildItem -LiteralPath $data -Filter 'ops_ledger.sqlite3.pre_migrate_*.bak' -File)
+    if ($backup.Count -ne 1) { throw "Expected exactly one pre-migration SQLite backup" }
+    $env:OFFICE_INSTALLER_MIGRATION_BACKUP = $backup[0].FullName
+    @'
+from contextlib import closing
+import os
+import sqlite3
+
+from schema_migrator import MIGRATIONS
+
+with closing(sqlite3.connect(os.environ["OFFICE_INSTALLER_MIGRATION_BACKUP"])) as backup:
+    assert backup.execute("PRAGMA quick_check").fetchone() == ("ok",)
+    assert backup.execute("SELECT MAX(version) FROM schema_migrations").fetchone() == (25,)
+    assert backup.execute("SELECT camera_name, max_temp_c FROM ir_hotspots").fetchall() == [("installer-fixture", 81)]
+with closing(sqlite3.connect(os.environ["OFFICE_INSTALLER_DB"])) as upgraded:
+    assert upgraded.execute("SELECT MAX(version) FROM schema_migrations").fetchone() == (MIGRATIONS[-1][0],)
+    assert upgraded.execute(
+        "SELECT 1 FROM sqlite_master WHERE name = 'idx_ir_hotspots_alert_temperature'"
+    ).fetchone() == (1,)
+'@ | python -
+    if ($LASTEXITCODE) { throw "Old schema or pre-migration backup failed verification" }
+    $duplicate = Start-Process -FilePath $exe -WorkingDirectory $install -ArgumentList '--headless --port 18767' -PassThru
+    try {
+        if (-not $duplicate.WaitForExit(25000) -or $duplicate.ExitCode -ne 2) {
+            throw "Second Office process did not reject the occupied port"
+        }
+        $stillReady = Invoke-RestMethod -Uri 'http://127.0.0.1:18767/api/v1/readyz' -TimeoutSec 5
+        if ($proc.HasExited -or -not $stillReady.ok -or $stillReady.checks.camera_records -ne 1) {
+            throw "The occupied-port check disrupted the original Office process"
+        }
+    } finally {
+        if (-not $duplicate.HasExited) { $duplicate.Kill($true); $duplicate.WaitForExit(10000) | Out-Null }
+    }
+
     $mutex = [Threading.Mutex]::OpenExisting('Local\MomontumOpsWorkbench-Application-v1')
     $mutex.Dispose()
     Invoke-Setup $install $false
@@ -138,7 +202,7 @@ try {
         throw "Uninstall left its own autostart entry"
     }
     Assert-Data
-    Write-Host "P419 installer lifecycle passed: portable protection, installed launch, active-process block, upgrade, uninstall, retained data, autostart ownership"
+    Write-Host "P425 installer lifecycle passed: portable protection, legacy database migration and backup, occupied-port rejection, active-process block, upgrade, uninstall, retained data, autostart ownership"
 } finally {
     if ($proc -and -not $proc.HasExited) { $proc.Kill($true); $proc.WaitForExit(10000) | Out-Null }
     if ($installed) { try { Invoke-Uninstall } catch { Write-Warning "CI cleanup uninstall failed: $_" } }
@@ -149,6 +213,7 @@ try {
     }
     Remove-Item Env:OFFICE_INSTALLER_DB -ErrorAction SilentlyContinue
     Remove-Item Env:OFFICE_INSTALLER_CONFIG -ErrorAction SilentlyContinue
+    Remove-Item Env:OFFICE_INSTALLER_MIGRATION_BACKUP -ErrorAction SilentlyContinue
     Remove-Item Env:OFFICE_LEGACY_INSTALLER_DB -ErrorAction SilentlyContinue
     if ($createdData) { Remove-Item -LiteralPath $data -Recurse -Force }
     if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force }

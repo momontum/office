@@ -700,12 +700,18 @@ def apply_migrations(
     newly_applied: List[int] = []
     now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     for version, name, fn in pending:
-        fn(conn)
-        conn.execute(
-            "INSERT INTO schema_migrations(version, name, applied_at) VALUES (?,?,?)",
-            (version, name, now),
-        )
-        conn.commit()
+        # SQLite does not implicitly start a transaction for DDL. Commit each
+        # step and its version together, or roll the whole step back on failure.
+        with conn:
+            conn.execute("BEGIN IMMEDIATE")
+            if conn.execute("SELECT 1 FROM schema_migrations WHERE version=?", (version,)).fetchone():
+                # A concurrent process may have upgraded while we backed up.
+                continue
+            fn(conn)
+            conn.execute(
+                "INSERT INTO schema_migrations(version, name, applied_at) VALUES (?,?,?)",
+                (version, name, now),
+            )
         newly_applied.append(version)
 
     current_version = max(

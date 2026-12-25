@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 import threading
 import time
@@ -98,7 +99,11 @@ class OpsRepository:
         self._lock = threading.Lock()
         self._conn = sqlite3.connect(db_path, check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
-        self._init_schema()
+        try:
+            self._init_schema()
+        except BaseException:
+            self._conn.close()
+            raise
 
     def _init_schema(self) -> None:
         with self._lock:
@@ -1254,7 +1259,8 @@ class StreamableMcpCore:
 
 
 class OpsGovernanceHttpServer(ThreadingHTTPServer):
-    allow_reuse_address = True
+    # SO_REUSEADDR can bind over an already active socket on Windows.
+    allow_reuse_address = os.name != "nt"
 
     def __init__(
         self,
@@ -1269,6 +1275,8 @@ class OpsGovernanceHttpServer(ThreadingHTTPServer):
         tls_key_path: Optional[str] = None,
         backup_dir: Optional[str] = None,
     ) -> None:
+        if bool(tls_cert_path) != bool(tls_key_path):
+            raise ValueError("TLS_CERT_AND_KEY_REQUIRED")
         self.repo = repo
         self.policy = policy or SecurityPolicy()
         self.auth = auth_manager or AdminAuthManager(static_token=self.policy.admin_token, db_conn=repo._conn, db_lock=repo._lock)
@@ -1279,7 +1287,7 @@ class OpsGovernanceHttpServer(ThreadingHTTPServer):
         self.patrol_scheduler = PatrolScheduler(repo=repo, capture_manager=self.capture_manager, alert_hub=self.alert_hub)
         self.runbook_engine = RunbookWorkflowEngine(repo=repo, capture_manager=self.capture_manager, alert_hub=self.alert_hub)
         self.notifier = OutboundNotifierManager(db_conn=repo._conn, db_lock=repo._lock, policy=self.policy)
-        self.alert_bridge = AlertOutboundBridge(hub=self.alert_hub, notifier=self.notifier, enabled=True, min_severity="warning")
+        self.alert_bridge: Optional[AlertOutboundBridge] = None
         self.backup_scheduler = AutoBackupScheduler(repo=repo, backup_dir=backup_dir)
         self.federation_sync = FederationSyncScheduler(repo=repo, alert_hub=self.alert_hub)
         self.failover_ctrl = FailoverStateController(db_conn=repo._conn, db_lock=repo._lock, cooldown_sec=30.0)
@@ -1295,12 +1303,19 @@ class OpsGovernanceHttpServer(ThreadingHTTPServer):
             "checks": [],
         }
         super().__init__(server_address, _OpsRequestHandler)
-        if tls_cert_path and tls_key_path:
-            ssl_ctx = build_server_ssl_context(tls_cert_path, tls_key_path)
-            self.socket = ssl_ctx.wrap_socket(self.socket, server_side=True)
-            self.tls_enabled = True
-            cert_meta = inspect_certificate(tls_cert_path, key_path=tls_key_path)
-            self.tls_info = {"enabled": True, "protocol": "https", "min_tls": "TLSv1.2", **cert_meta}
+        try:
+            if tls_cert_path and tls_key_path:
+                ssl_ctx = build_server_ssl_context(tls_cert_path, tls_key_path)
+                self.socket = ssl_ctx.wrap_socket(self.socket, server_side=True)
+                self.tls_enabled = True
+                cert_meta = inspect_certificate(tls_cert_path, key_path=tls_key_path)
+                self.tls_info = {"enabled": True, "protocol": "https", "min_tls": "TLSv1.2", **cert_meta}
+            self.alert_bridge = AlertOutboundBridge(
+                hub=self.alert_hub, notifier=self.notifier, enabled=True, min_severity="warning",
+            )
+        except BaseException:
+            self.server_close()
+            raise
 
     def server_close(self) -> None:
         try:
@@ -1312,7 +1327,8 @@ class OpsGovernanceHttpServer(ThreadingHTTPServer):
         except Exception:
             pass
         try:
-            self.alert_bridge.stop()
+            if self.alert_bridge is not None:
+                self.alert_bridge.stop()
         except Exception:
             pass
         try:

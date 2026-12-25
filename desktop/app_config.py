@@ -74,7 +74,10 @@ class WorkbenchConfig:
     def validate(self) -> None:
         if not (1 <= int(self.port) <= 65535):
             raise ValueError(f"INVALID_PORT:{self.port}")
-        if self.host not in ("127.0.0.1", "0.0.0.0", "localhost") and not self.host.startswith(("10.", "192.168.", "172.")):
+        if not isinstance(self.host, str) or (
+            self.host not in ("127.0.0.1", "0.0.0.0", "localhost")
+            and not self.host.startswith(("10.", "192.168.", "172."))
+        ):
             raise ValueError(f"UNSAFE_BIND_HOST:{self.host}")
         # 过滤重复及“备注”（备注始终固定置尾）
         cleaned: List[str] = []
@@ -103,6 +106,8 @@ class ConfigStore:
             return WorkbenchConfig()
         with open(self.config_path, "r", encoding="utf-8") as f:
             raw = json.load(f)
+        if not isinstance(raw, dict):
+            raise ValueError("配置文件的顶层必须是 JSON 对象")
         valid_keys = set(WorkbenchConfig.__dataclass_fields__.keys())
         filtered = {k: v for k, v in raw.items() if k in valid_keys}
         cfg = WorkbenchConfig(**filtered)

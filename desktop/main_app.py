@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import argparse
+import errno
 import json
 import os
+import sqlite3
 import sys
 import threading
 import webbrowser
@@ -35,11 +37,22 @@ def start_embedded_server(
         db_abs = os.path.abspath(db_path)
         snapshot_dir = os.path.join(os.path.dirname(db_abs), "snapshots", os.path.basename(db_abs))
     repo = OpsRepository(db_path)
-    if seed_demo:
-        repo.seed_demo_data()
-    server = OpsGovernanceHttpServer((host, port), repo=repo, policy=SecurityPolicy(), tls_cert_path=tls_cert_path, tls_key_path=tls_key_path, snapshot_dir=snapshot_dir)
-    thread = threading.Thread(target=server.serve_forever, name="ops-governance-http", daemon=True)
-    thread.start()
+    try:
+        if seed_demo:
+            repo.seed_demo_data()
+        server = OpsGovernanceHttpServer(
+            (host, port), repo=repo, policy=SecurityPolicy(), tls_cert_path=tls_cert_path,
+            tls_key_path=tls_key_path, snapshot_dir=snapshot_dir,
+        )
+        try:
+            thread = threading.Thread(target=server.serve_forever, name="ops-governance-http", daemon=True)
+            thread.start()
+        except BaseException:
+            server.server_close()
+            raise
+    except BaseException:
+        repo.close()
+        raise
     return server, repo, thread
 
 
@@ -354,6 +367,23 @@ def launch_desktop_gui(
     return app.exec()
 
 
+def _show_startup_error(message: str, *, desktop: bool) -> int:
+    if desktop:
+        from PySide6.QtCore import Qt
+        from PySide6.QtWidgets import QApplication, QMessageBox
+
+        app = QApplication.instance() or QApplication([])
+        box = QMessageBox(app.activeWindow())
+        box.setIcon(QMessageBox.Critical)
+        box.setWindowTitle("Office 启动失败")
+        box.setTextFormat(Qt.PlainText)
+        box.setText(message)
+        box.exec()
+    else:
+        print(f"Office 启动失败：{message}", file=sys.stderr)
+    return 2
+
+
 def main(argv: Optional[list[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="momontum/office Windows Ops Workbench & MCP Governance Server")
     parser.add_argument("--version", action="version", version=APP_VERSION)
@@ -374,8 +404,9 @@ def main(argv: Optional[list[str]] = None) -> int:
     recovery.add_argument("--restore-local", metavar="ZIP", help="恢复完整备份到新的独立目录")
     parser.add_argument("--restore-dir", help="恢复目标目录，必须尚不存在")
     args = parser.parse_args(argv)
+    desktop = bool(getattr(sys, "frozen", False) and not args.headless and not args.init_admin)
     if not hold_install_guard():
-        parser.error("Office 安装程序正在运行，请完成安装并关闭安装窗口后再启动。")
+        return _show_startup_error("安装程序正在运行，请完成安装并关闭安装窗口后再启动。", desktop=desktop)
     if args.restore_dir and not args.restore_local:
         parser.error("--restore-dir 仅用于 --restore-local")
     if args.recovery or args.backup_local or args.verify_local_backup or args.restore_local:
@@ -418,13 +449,20 @@ def main(argv: Optional[list[str]] = None) -> int:
         if db_path != ":memory:":
             os.makedirs(os.path.dirname(db_path), exist_ok=True)
     except (ValueError, OSError, TypeError) as exc:
-        parser.error(str(exc))
+        return _show_startup_error(f"无法加载配置或访问数据目录。\n{exc}", desktop=desktop)
     host = args.host or cfg.host
-    port = args.port if args.port is not None else cfg.port
+    port = args.port if args.port is not None else int(cfg.port)
+    if not 0 <= port <= 65535:
+        return _show_startup_error(f"监听端口无效：{port}。请输入 0 到 65535。", desktop=desktop)
+    if bool(args.tls_cert) != bool(args.tls_key):
+        return _show_startup_error("启用 HTTPS 时必须同时指定 --tls-cert 和 --tls-key。", desktop=desktop)
 
     if args.init_admin:
         from getpass import getpass
-        repo = OpsRepository(db_path)
+        try:
+            repo = OpsRepository(db_path)
+        except (sqlite3.Error, OSError, ValueError) as exc:
+            return _show_startup_error(f"无法打开或升级台账数据库。\n{db_path}\n{exc}", desktop=False)
         try:
             auth = AdminAuthManager(db_conn=repo._conn, db_lock=repo._lock)
             if auth.list_users():
@@ -439,11 +477,24 @@ def main(argv: Optional[list[str]] = None) -> int:
         finally:
             repo.close()
 
-    server, repo, _ = start_embedded_server(host=host, port=port, db_path=db_path, seed_demo=args.demo, tls_cert_path=args.tls_cert, tls_key_path=args.tls_key)
+    try:
+        server, repo, worker = start_embedded_server(
+            host=host, port=port, db_path=db_path, seed_demo=args.demo,
+            tls_cert_path=args.tls_cert, tls_key_path=args.tls_key,
+        )
+    except OSError as exc:
+        if exc.errno == errno.EADDRINUSE or getattr(exc, "winerror", None) == 10048:
+            message = f"监听端口 {port} 已被占用。请关闭正在运行的实例或使用其他端口。"
+        else:
+            message = f"无法启动服务（{host}:{port}）。请检查监听地址、权限和证书配置。\n{exc}"
+        return _show_startup_error(message, desktop=desktop)
+    except (sqlite3.Error, ValueError) as exc:
+        return _show_startup_error(f"无法打开或升级台账数据库。\n{db_path}\n{exc}", desktop=desktop)
     actual_host, actual_port = server.server_address
     scheme = "https" if server.tls_enabled else "http"
-    base_url = f"{scheme}://{actual_host}:{actual_port}"
-    print(f"[momontum/office] Governance & MCP server listening at {base_url} (db={db_path})", flush=True)
+    client_host = "127.0.0.1" if actual_host == "0.0.0.0" else actual_host
+    base_url = f"{scheme}://{client_host}:{actual_port}"
+    print(f"[momontum/office] Governance & MCP server listening at {scheme}://{actual_host}:{actual_port} (db={db_path})", flush=True)
 
     try:
         if args.headless:
@@ -454,8 +505,11 @@ def main(argv: Optional[list[str]] = None) -> int:
         return 0
     finally:
         server.shutdown()
-        server.server_close()
-        repo.close()
+        worker.join()
+        try:
+            server.server_close()
+        finally:
+            repo.close()
 
 
 if __name__ == "__main__":
