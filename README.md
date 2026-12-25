@@ -33,6 +33,10 @@ python -m desktop.main_app --headless --host 127.0.0.1 --port 8765
 - `diagnostics/cabinet_sla.csv` 包含屏柜可用率和平均修复时间（分钟）。`schedulers.json` 和 `endpoints.json` 记录五个调度器的状态、最近运行时间与接口分类汇总。
 - `manifest.json` 记录 13 个文件的字节数和 SHA-256。校验函数 `verify_support_bundle_zip` 也能读取旧版 v1。内嵌 SQLite 仅保留脱敏台账样本，恢复数据请使用备份功能。包内仍有屏柜名称、网段和审计账号，分享前请复核。
 
+## 真实相机桌面工作流（P416）
+
+在 Windows「抓图故障诊断」标签页选择真实台账相机，设置海康/大华 HTTP 或 RTSP 参数，并在确认后通过后台任务执行抓图；结果区显示测温/快照/错误状态，不显示原始设备错误或凭据。真实抓图凭据仅提交本机回环服务。持久化桌面服务默认将 JPEG 保存到数据库同目录的 `snapshots/<数据库文件名>/`，不纳入发行清单。仍需使用现场相机验证。
+
 ## 红外相机接入（P415）
 
 - 支持海康 ISAPI Digest HTTP 抓图及可选 XML 测温；支持大华常见 CGI Digest HTTP 抓图及海康/大华 RTSP 路径。

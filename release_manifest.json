@@ -1,8 +1,8 @@
 {
   "release": "v5.7.0",
-  "generated_at": "2026-12-25T01:33:21Z",
-  "file_count": 179,
-  "total_bytes": 1664334,
+  "generated_at": "2026-12-25T01:41:07Z",
+  "file_count": 180,
+  "total_bytes": 1694406,
   "files": [
     {
       "path": ".gitattributes",
@@ -11,8 +11,8 @@
     },
     {
       "path": ".gitignore",
-      "size_bytes": 297,
-      "sha256": "5359a12f5f56cd874b8337c9d21b652a49935ca73251243e3a0c25b780627d53"
+      "size_bytes": 296,
+      "sha256": "494652902f9945116512848dbba468a144bf79df9cb5b42d58db8db24daadb52"
     },
     {
       "path": "AGENTS.md",
@@ -26,8 +26,8 @@
     },
     {
       "path": "README.md",
-      "size_bytes": 5516,
-      "sha256": "ae7817bba5df26fcc0c26c72baac7e04cf4c478bd67ce6f00ccfbf7be3372fdf"
+      "size_bytes": 6013,
+      "sha256": "b6ca4ba159cbd3a4da7b8edb690d3c5846c4a2895b1a989487657ab0a82a4b06"
     },
     {
       "path": "admin_auth.py",
@@ -176,8 +176,8 @@
     },
     {
       "path": "ir_camera_adapter.py",
-      "size_bytes": 19211,
-      "sha256": "158cf7595242e8cc20c5df82ab702c312f2634e7a2be99f20c3e7ce7d737dcdb"
+      "size_bytes": 19631,
+      "sha256": "00c93322ed1177f19d68890ff9283e1769ffd5e6785c2befd1f48fd0396300e1"
     },
     {
       "path": "ir_capture_diagnostics.py",
@@ -291,8 +291,8 @@
     },
     {
       "path": "perf_baseline_report.json",
-      "size_bytes": 1379,
-      "sha256": "bcab668ccc81047f0ba6bc91dcf8ff25393bdfb3dc15a0479d2f1bb0a41c0c7f"
+      "size_bytes": 1375,
+      "sha256": "cc559955a200e81ba63b9fb599a8ee8b0624fa1bd31f78603b7ceb1fc023a834"
     },
     {
       "path": "periodic_ops_report.py",
@@ -421,8 +421,8 @@
     },
     {
       "path": ".github/workflows/build-windows-exe.yml",
-      "size_bytes": 3321,
-      "sha256": "51852bf8de51ba01ffa91651e39682bd8d6b0bc70ce1e23e3b608a99a6780196"
+      "size_bytes": 3355,
+      "sha256": "a9bedde6109771a2aa7db2e121f16d4e577e7668c8d488ec93a5a736b090dd5f"
     },
     {
       "path": "desktop/__init__.py",
@@ -436,13 +436,13 @@
     },
     {
       "path": "desktop/main_app.py",
-      "size_bytes": 13812,
-      "sha256": "aab1cecb5ae6661174e54115c189d3466f9a1b79c53fd754af253a91e8c8e042"
+      "size_bytes": 14463,
+      "sha256": "2f21a194e067f4c62a4b3756b8a78a1a40b588b193ea9ca1fb9654bdf7a980a9"
     },
     {
       "path": "desktop/ops_dashboard_widgets.py",
-      "size_bytes": 114964,
-      "sha256": "4b678bdc5dbc93e0df4fc7fb9663e20c22aff2d20c451bf1cb0a418b63793c13"
+      "size_bytes": 131387,
+      "sha256": "9a21002ef054feebb2a189fbec0099f3c36316da657d3730da440f54ac827206"
     },
     {
       "path": "desktop/win_autostart.py",
@@ -451,13 +451,13 @@
     },
     {
       "path": "docs/CAMERA_INTEGRATION.md",
-      "size_bytes": 5354,
-      "sha256": "abbe1d3394822042a965626cdf894944df9126f8886a64ac4d5a7139f28fe498"
+      "size_bytes": 6711,
+      "sha256": "844907ec1456a3f51cdc280040f8fac00f99e4c9b32d5d43cf03013f6bcab0b1"
     },
     {
       "path": "docs/CODEX_MASTER_HANDOVER.md",
-      "size_bytes": 87075,
-      "sha256": "30abef14cfcfe6c873b3f96d5cdac17f4fec3e3dd7717756a14cd6919ee294a2"
+      "size_bytes": 87438,
+      "sha256": "86dd8018bdac3c2f0239dd521c2df3dcf19864ac2e08b7de9ae00c95b665bcd0"
     },
     {
       "path": "docs/FINAL_SIGNOFF_P201_P248.md",
@@ -481,8 +481,8 @@
     },
     {
       "path": "docs/PERFORMANCE_BASELINE.md",
-      "size_bytes": 911,
-      "sha256": "17b4232d6dcf520b5ba6b1b5f3d6ce218b5c67bf0fd28aeb09a7bd5f18ef8a9b"
+      "size_bytes": 907,
+      "sha256": "56227c515d8049f74abc90cc7998a2c99f5585f153a5cae887486e3cddc6c09d"
     },
     {
       "path": "docs/V5_0_0_RELEASE_OVERVIEW.md",
@@ -596,8 +596,8 @@
     },
     {
       "path": "routes/telemetry.py",
-      "size_bytes": 21173,
-      "sha256": "d8270c43b891f761ccf8a871f4fd7cfde4635b6fe69bf2be27b6c8a1a5cb09e7"
+      "size_bytes": 21572,
+      "sha256": "4de21a246e53a68088cc86f824431da8cd02b9f2692668712af86a85b6ebd979"
     },
     {
       "path": "scripts/__init__.py",
@@ -626,8 +626,8 @@
     },
     {
       "path": "scripts/verify_desktop_startup.py",
-      "size_bytes": 4607,
-      "sha256": "3e39a6a545b911d7dcdce05cf963701c067bbeb459a4e9d35dab406b7d6e5495"
+      "size_bytes": 8476,
+      "sha256": "f3680c5a01ef155d0d14ee5ffceffafd32d747f897cd7c9758292dd50abe54fc"
     },
     {
       "path": "scripts/verify_harmony_p413.mjs",
@@ -898,6 +898,11 @@
       "path": "tests/test_p415_camera_integration.py",
       "size_bytes": 8952,
       "sha256": "f98ca47da2e28f8ca172cbbaa9d150cf5095ea23120fec49425ea6b61aabdc6d"
+    },
+    {
+      "path": "tests/test_p416_capture_workbench.py",
+      "size_bytes": 6068,
+      "sha256": "f8af54c697289f88e04ea1c0992cffbe75b061801d933872d91ebb1ae3d6ac77"
     }
   ]
 }

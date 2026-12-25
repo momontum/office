@@ -5,6 +5,8 @@ import hashlib
 import json
 import math
 import os
+import queue
+import threading
 import tempfile
 import urllib.error
 import urllib.parse
@@ -60,6 +62,100 @@ def scheduler_profile_preview(result: Dict[str, Any], profile: str) -> str:
     return "\n".join(lines)
 
 
+CAMERA_CAPTURE_DRIVERS = {
+    "hikvision_isapi": "海康 ISAPI HTTP",
+    "dahua_http": "大华 CGI HTTP",
+    "rtsp_ffmpeg": "RTSP / FFmpeg",
+}
+CAPTURE_ERROR_LABELS = {
+    "CAPTURE_TIMEOUT": "抓图超时，请检查链路、设备负载和超时设置。",
+    "CAPTURE_AUTH_FAILED": "设备认证失败，请核对账号、密码及认证方式。",
+    "CAPTURE_UNREACHABLE": "连接或协议请求失败，请检查地址、端口及设备接口。",
+    "CAPTURE_INVALID_PARAM": "抓图参数或设备响应无效。",
+    "CAPTURE_DRIVER_ERROR": "驱动执行失败；RTSP 模式请检查本机 FFmpeg。",
+    "CAPTURE_CIRCUIT_OPEN": "该设备已触发熔断，请等待冷却后核实再试。",
+    "UNKNOWN_DRIVER": "服务端不支持此抓图驱动。",
+}
+
+
+class _NoCaptureRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def local_capture_origin(base_url: str) -> bool:
+    """Real camera credentials may only be submitted to the local workbench."""
+    try:
+        url = urllib.parse.urlsplit(base_url)
+        return (url.scheme in ("http", "https") and url.hostname in ("127.0.0.1", "::1")
+                and url.username is None and url.password is None
+                and url.path in ("", "/") and not url.query and not url.fragment
+                and url.port is not None and 1 <= url.port <= 65535)
+    except (TypeError, ValueError):
+        return False
+
+
+def _finite_number(value: Any) -> bool:
+    try:
+        return type(value) in (int, float) and math.isfinite(value)
+    except OverflowError:
+        return False
+
+
+def camera_capture_result_summary(result: Any, camera_id: int, driver: str) -> str:
+    """Present only validated fields; never display raw device errors or credentials."""
+    uncertain = "抓图结果无法确认，请核实告警、测温历史与设备状态，不要立即重复提交。"
+    if not isinstance(result, dict):
+        return uncertain
+    status = result.get("http_status")
+    if status in (401, 403, 405):
+        return "操作未获授权，请检查 Office 登录状态与运维员权限。"
+    if status == 422:
+        return "服务端拒绝抓图参数，请检查台账地址及所填参数。"
+    if status == 404:
+        return "相机台账记录或抓图接口不存在，请刷新台账并确认版本。"
+    if status != 200:
+        return uncertain
+    item = result.get("capture")
+    if (not isinstance(item, dict) or item.get("camera_id") != camera_id
+            or item.get("driver") != driver or type(item.get("ok")) is not bool
+            or result.get("ok") is not item["ok"]):
+        return uncertain
+    breaker = result.get("breaker")
+    breaker_note = ""
+    if isinstance(breaker, dict) and breaker.get("state") == "open":
+        delay = breaker.get("retry_after_sec")
+        breaker_note = "\n熔断：开启" + (f"，剩余约 {delay:.1f} 秒" if _finite_number(delay) and delay >= 0 else "")
+    if not item["ok"]:
+        code = item.get("error_code")
+        message = CAPTURE_ERROR_LABELS.get(code, "抓图失败，请检查设备及服务端诊断。") if isinstance(code, str) else "抓图失败，请检查设备及服务端诊断。"
+        if item.get("error_detail") == "FFMPEG_NOT_INSTALLED":
+            message = "本机未找到 FFmpeg，请安装后确认服务进程 PATH。"
+        return message + breaker_note
+    size, elapsed = item.get("snapshot_bytes"), item.get("elapsed_ms")
+    if type(size) is not int or size <= 0 or not _finite_number(elapsed) or elapsed < 0:
+        return uncertain
+    lines = [f"抓图成功：{size:,} 字节，耗时 {elapsed:.1f} 毫秒。"]
+    if item.get("snapshot_path"):
+        lines.append("服务端已写入快照。")
+    temperatures = [item.get(k) for k in ("max_temp_c", "min_temp_c", "avg_temp_c")]
+    if any(v is not None and not _finite_number(v) for v in temperatures):
+        return uncertain
+    for label, value in zip(("最高", "最低", "平均"), temperatures):
+        if value is not None:
+            lines.append(f"{label}温度：{value:.2f} °C")
+    recorded = result.get("recorded_sample")
+    if result.get("sample_error") == "SAMPLE_REJECTED" and recorded is None:
+        lines.append("测温值未通过台账校验，本次未写入测温历史。")
+    elif temperatures[0] is None and recorded is None:
+        lines.append("未读取最高温度；本次未写入测温历史。")
+    elif isinstance(recorded, dict) and temperatures[0] is not None and _finite_number(recorded.get("max_temp_c")):
+        lines.append("已写入测温历史。")
+    else:
+        lines.append("测温写入状态无法确认，请检查历史记录。")
+    return "\n".join(lines)
+
+
 @dataclass(frozen=True)
 class HotspotCardItem:
     rank: int
@@ -96,7 +192,12 @@ class OpsWorkbenchController:
             headers["Authorization"] = f"Bearer {self.bearer_token}"
         req = urllib.request.Request(f"{self.base_url}{path}", data=raw_body, headers=headers, method=method)
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
+            # Do not forward a local camera request (credentials + bearer) to
+            # a proxy or redirected endpoint, even with system proxy settings.
+            open_request = urllib.request.urlopen
+            if path == "/api/v1/ir/capture/run" and local_capture_origin(self.base_url):
+                open_request = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoCaptureRedirect()).open
+            with open_request(req, timeout=timeout) as resp:
                 return resp.status, {k.lower(): v for k, v in resp.headers.items()}, resp.read()
         except urllib.error.HTTPError as err:
             return err.code, {k.lower(): v for k, v in err.headers.items()}, err.read()
@@ -1429,12 +1530,13 @@ class OpsWorkbenchController:
 # PySide6 桌面组件（延迟导入，保障 CI 无头环境零依赖导入）
 # ==============================================================================
 try:
-    from PySide6.QtCore import Qt
+    from PySide6.QtCore import Qt, QTimer
     from PySide6.QtGui import QColor
     from PySide6.QtWidgets import (
         QComboBox,
         QDialog,
         QDialogButtonBox,
+        QDoubleSpinBox,
         QFileDialog,
         QFormLayout,
         QHBoxLayout,
@@ -1442,6 +1544,7 @@ try:
         QLineEdit,
         QMessageBox,
         QPushButton,
+        QSpinBox,
         QTableWidget,
         QTableWidgetItem,
         QTextEdit,
@@ -1478,6 +1581,221 @@ try:
                 self.accept()
             else:
                 QMessageBox.warning(self, "认证失败", "账号或密码错误，请重试。")
+
+    class CameraCaptureDialog(QDialog):
+        """One-shot real device capture; credentials never persist to app configuration."""
+
+        def __init__(self, controller: OpsWorkbenchController, cameras: List[Dict[str, Any]],
+                     parent: Optional[QWidget] = None) -> None:
+            super().__init__(parent)
+            self.controller = controller
+            self._pending = None
+            self._timer = QTimer(self)
+            self._timer.setInterval(100)
+            self._timer.timeout.connect(self._poll_result)
+            self.setWindowTitle("真实相机抓图与测温")
+            self.setMinimumWidth(510)
+            layout = QVBoxLayout(self)
+            info = QLabel("从台账选择已授权的现场相机。密码仅用于本次请求；抓图可能写入测温和告警记录。")
+            info.setWordWrap(True)
+            layout.addWidget(info)
+            self.fields = QWidget(self)
+            form = QFormLayout(self.fields)
+            self.camera = QComboBox()
+            self.camera.addItem("请选择台账设备", None)
+            for cam in cameras:
+                if type(cam.get("id")) is int and cam["id"] > 0:
+                    self.camera.addItem(f"{cam['id']} · {cam.get('camera_name', '')} · {cam.get('ip_address', '')} · {cam.get('channel_no', '')}", cam["id"])
+            self.driver = QComboBox()
+            self.driver.addItem("请选择驱动", None)
+            for key, label in CAMERA_CAPTURE_DRIVERS.items():
+                self.driver.addItem(label, key)
+            self.username = QLineEdit()
+            self.username.setMaxLength(256)
+            self.password = QLineEdit()
+            self.password.setMaxLength(256)
+            self.password.setEchoMode(QLineEdit.Password)
+            self.auth_mode = QComboBox()
+            self.auth_mode.addItem("Digest（默认）", "digest")
+            self.auth_mode.addItem("Basic（仅旧设备；明文 HTTP）", "basic")
+            self.http_port = QSpinBox()
+            self.http_port.setRange(1, 65535)
+            self.http_port.setValue(80)
+            self.rtsp_port = QSpinBox()
+            self.rtsp_port.setRange(1, 65535)
+            self.rtsp_port.setValue(554)
+            self.thermal_channel = QSpinBox()
+            self.thermal_channel.setRange(1, 999)
+            self.thermal_channel.setValue(2)
+            self.timeout = QDoubleSpinBox()
+            self.timeout.setRange(0.2, 10.0)
+            self.timeout.setDecimals(1)
+            self.timeout.setValue(3.0)
+            self.timeout.setSuffix(" 秒")
+            self.rtsp_profile = QComboBox()
+            for name, desc in (("hikvision", "海康"), ("dahua", "大华"), ("legacy", "旧版通道路径")):
+                self.rtsp_profile.addItem(desc, name)
+            self.rtsp_stream = QComboBox()
+            self.rtsp_stream.addItem("主码流", 0)
+            self.rtsp_stream.addItem("子码流", 1)
+            self.retries = QSpinBox()
+            self.retries.setRange(0, 2)
+            self.retries.setValue(1)
+            self.delay = QDoubleSpinBox()
+            self.delay.setRange(0.0, 1.0)
+            self.delay.setDecimals(2)
+            self.delay.setSingleStep(0.25)
+            self.delay.setValue(0.25)
+            self.delay.setSuffix(" 秒")
+            for label, field in (
+                ("台账设备", self.camera), ("抓图驱动", self.driver),
+                ("相机账号", self.username), ("相机密码", self.password),
+                ("HTTP 认证", self.auth_mode), ("HTTP 端口", self.http_port),
+                ("海康测温通道", self.thermal_channel), ("单次超时", self.timeout),
+                ("RTSP 端口", self.rtsp_port), ("RTSP 路径", self.rtsp_profile),
+                ("RTSP 码流", self.rtsp_stream), ("RTSP 额外重试", self.retries),
+                ("RTSP 重试间隔", self.delay),
+            ):
+                form.addRow(label, field)
+            layout.addWidget(self.fields)
+            self.result = QLabel("请选择设备和驱动。")
+            self.result.setTextFormat(Qt.PlainText)
+            self.result.setWordWrap(True)
+            layout.addWidget(self.result)
+            buttons = QHBoxLayout()
+            self.run_button = QPushButton("开始真实抓图")
+            self.run_button.setAutoDefault(False)
+            self.close_button = QPushButton("关闭")
+            self.close_button.setAutoDefault(False)
+            self.run_button.clicked.connect(self._start_capture)
+            self.close_button.clicked.connect(self.reject)
+            self.driver.currentIndexChanged.connect(self._update_controls)
+            self.camera.currentIndexChanged.connect(self._update_controls)
+            buttons.addStretch()
+            buttons.addWidget(self.run_button)
+            buttons.addWidget(self.close_button)
+            layout.addLayout(buttons)
+            self._update_controls()
+
+        def _update_controls(self) -> None:
+            driver = self.driver.currentData()
+            is_http = driver in ("hikvision_isapi", "dahua_http")
+            is_rtsp = driver == "rtsp_ffmpeg"
+            for field in (self.auth_mode, self.http_port):
+                field.setEnabled(is_http)
+            self.thermal_channel.setEnabled(driver == "hikvision_isapi")
+            for field in (self.rtsp_port, self.rtsp_profile, self.rtsp_stream, self.retries, self.delay):
+                field.setEnabled(is_rtsp)
+            self.run_button.setEnabled(self._pending is None and self.camera.currentData() is not None and driver in CAMERA_CAPTURE_DRIVERS)
+
+        def _start_capture(self) -> None:
+            if self._pending is not None:
+                return
+            camera_id, driver = self.camera.currentData(), self.driver.currentData()
+            if (type(camera_id) is not int or driver not in CAMERA_CAPTURE_DRIVERS
+                    or not local_capture_origin(self.controller.base_url)
+                    or not self.controller.is_admin_authenticated
+                    or self.controller.logged_in_role not in ("admin", "operator")):
+                self.result.setText("请选择设备与驱动，并使用本地运维员或管理员会话。")
+                return
+            if self.password.text() and not self.username.text():
+                self.result.setText("填写密码时必须提供相机账号。")
+                return
+            warning = "确认设备已获授权？本次可能产生抓图快照、测温记录或告警。"
+            if driver == "rtsp_ffmpeg":
+                warning += "\nRTSP 依赖本机 FFmpeg；设备凭据可能出现在本机子进程参数中。"
+            elif self.auth_mode.currentData() == "basic":
+                warning += "\nBasic HTTP 会在相机链路上使用未加密凭据，请仅在隔离网络内使用。"
+            if QMessageBox.question(self, "确认真实抓图", warning,
+                                    QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
+                return
+            options = {
+                "driver": driver, "username": self.username.text(), "password": self.password.text(),
+                "http_port": self.http_port.value(), "rtsp_port": self.rtsp_port.value(),
+                "timeout_sec": self.timeout.value(), "auth_mode": self.auth_mode.currentData(),
+                "rtsp_profile": self.rtsp_profile.currentData(), "rtsp_stream": self.rtsp_stream.currentData(),
+                "max_retries": self.retries.value() if driver == "rtsp_ffmpeg" else 0,
+                "retry_delay_sec": self.delay.value(), "thermal_channel": self.thermal_channel.value(),
+            }
+            # Capture immutable session credentials; never read or mutate GUI widgets in the worker.
+            session = OpsWorkbenchController(self.controller.base_url)
+            session.bearer_token = self.controller.bearer_token
+            messages = queue.Queue(maxsize=1)
+            self._pending = messages
+            self.password.clear()
+            self.fields.setEnabled(False)
+            self.run_button.setEnabled(False)
+            self.close_button.setEnabled(False)
+            self.result.setText("抓图进行中… 请等待结果，超时后先核实状态，不要重复提交。")
+            def run():
+                try:
+                    reply = session.run_ir_capture(camera_id, **options)
+                    summary = camera_capture_result_summary(reply, camera_id, driver)
+                except Exception:
+                    summary = "抓图请求结果未确认；请核实设备状态、日志与测温历史，不要立即重复提交。"
+                finally:
+                    options.clear()
+                    session.bearer_token = None
+                messages.put(summary)
+            try:
+                threading.Thread(target=run, daemon=True, name="camera-capture-once").start()
+            except RuntimeError:
+                options.clear()
+                session.bearer_token = None
+                self._pending = None
+                self.fields.setEnabled(True)
+                self.close_button.setEnabled(True)
+                self._update_controls()
+                self.result.setText("无法启动抓图任务，未提交请求。")
+                return
+            self._timer.start()
+
+        def _poll_result(self) -> None:
+            if self._pending is None:
+                return
+            try:
+                result = self._pending.get_nowait()
+            except queue.Empty:
+                return
+            self._timer.stop()
+            self._pending = None
+            self.result.setText(result)
+            self.fields.setEnabled(True)
+            self.close_button.setEnabled(True)
+            self._update_controls()
+
+        def reject(self) -> None:
+            if self._pending is None:
+                self.password.clear()
+                super().reject()
+
+        def closeEvent(self, event) -> None:
+            if self._pending is not None:
+                event.ignore()
+                return
+            self.password.clear()
+            super().closeEvent(event)
+
+
+    def open_real_capture_dialog(controller: OpsWorkbenchController, parent: QWidget) -> None:
+        if not local_capture_origin(controller.base_url):
+            QMessageBox.warning(parent, "真实抓图不可用", "相机凭据仅可提交到本机回环服务。")
+            return
+        if not controller.is_admin_authenticated:
+            if AdminLoginDialog(controller, parent).exec() != QDialog.Accepted:
+                return
+        if controller.logged_in_role not in ("admin", "operator"):
+            QMessageBox.warning(parent, "权限不足", "真实抓图需要运维员或管理员权限。")
+            return
+        try:
+            cameras = controller.list_cameras()
+        except Exception:
+            QMessageBox.warning(parent, "台账加载失败", "请检查本机服务与连接状态。")
+            return
+        dialog = CameraCaptureDialog(controller, cameras, parent)
+        dialog.exec()
+        dialog.deleteLater()
+
 
     class Top5InfraredHotspotCard(QWidget):
         """Tab 1: Top-5 红外测温热点告警卡片 + 一键导出监控配置"""
@@ -2415,6 +2733,8 @@ try:
 
 except ImportError:
     AdminLoginDialog = None
+    CameraCaptureDialog = None
+    open_real_capture_dialog = None
     SchedulerAndReportControls = None
     Top5InfraredHotspotCard = None
     CameraLedgerWidget = None

@@ -340,13 +340,19 @@ def handle_post(self, rid, path, qs, actor, raw_body) -> bool:
             return True
         cap_res = self.server.capture_manager.capture(cap_req)
         recorded_sample = None
+        sample_error = None
         if cap_res.ok and cap_res.max_temp_c is not None:
-            recorded_sample = self.server.repo.record_ir_sample({
-                "camera_name": cam["camera_name"],
-                "cabinet": cam["cabinet"],
-                "max_temp_c": cap_res.max_temp_c,
-            })
-            if recorded_sample.get("is_alert") == 1:
+            # A valid JPEG can accompany a temperature beyond the ledger's
+            # accepted range. Keep capture success distinct from sample persistence.
+            try:
+                recorded_sample = self.server.repo.record_ir_sample({
+                    "camera_name": cam["camera_name"],
+                    "cabinet": cam["cabinet"],
+                    "max_temp_c": cap_res.max_temp_c,
+                })
+            except ValueError:
+                sample_error = "SAMPLE_REJECTED"
+            if recorded_sample is not None and recorded_sample.get("is_alert") == 1:
                 delta = round(float(recorded_sample["max_temp_c"]) - float(recorded_sample["threshold_c"]), 2)
                 self.server.alert_hub.publish(
                     event_type="ir_overtemp_alert",
@@ -363,13 +369,14 @@ def handle_post(self, rid, path, qs, actor, raw_body) -> bool:
                 message=f"抓图失败 [{cap_res.error_code}]: {cap_res.error_detail}",
                 payload=cap_res.to_dict(),
             )
-        self.server.auth.record_audit(actor, "ir.capture.run", f"cam_id={cam_id}", "ok" if cap_res.ok else "failed", str(cap_res.error_code or "captured"))
+        self.server.auth.record_audit(actor, "ir.capture.run", f"cam_id={cam_id}", "ok" if cap_res.ok else "failed", str(cap_res.error_code or sample_error or "captured"))
         self._send_json(
             200,
             {
                 "ok": cap_res.ok,
                 "capture": cap_res.to_dict(),
                 "recorded_sample": recorded_sample,
+                "sample_error": sample_error,
                 "breaker": self.server.capture_manager.breaker_status(cam_id),
                 "request_id": rid,
             },

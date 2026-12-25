@@ -6,6 +6,8 @@ import math
 import os
 import re
 import subprocess
+import tempfile
+import uuid
 import threading
 import time
 import urllib.error
@@ -402,10 +404,18 @@ class CameraCaptureManager:
             if self.snapshot_dir and jpeg_bytes:
                 os.makedirs(self.snapshot_dir, exist_ok=True)
                 safe_ch = re.sub(r"[^0-9A-Za-z_-]", "_", req.channel_no)
-                fname = f"cam_{req.camera_id}_{safe_ch}_{int(time.time() * 1000)}.jpg"
+                fname = f"cam_{req.camera_id}_{safe_ch[:48]}_{int(time.time() * 1000)}_{uuid.uuid4().hex}.jpg"
                 snap_path = os.path.join(self.snapshot_dir, fname)
-                with open(snap_path, "wb") as f:
-                    f.write(jpeg_bytes)
+                pending = None
+                try:
+                    with tempfile.NamedTemporaryFile(mode="wb", suffix=".tmp", dir=self.snapshot_dir, delete=False) as f:
+                        pending = f.name
+                        f.write(jpeg_bytes)
+                    os.replace(pending, snap_path)
+                    pending = None
+                finally:
+                    if pending is not None:
+                        os.unlink(pending)
 
             with self._lock:
                 self._breakers[req.camera_id] = _BreakerState()

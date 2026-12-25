@@ -24,11 +24,17 @@ def start_embedded_server(
     seed_demo: bool = True,
     tls_cert_path: Optional[str] = None,
     tls_key_path: Optional[str] = None,
+    snapshot_dir: Optional[str] = None,
 ) -> tuple[OpsGovernanceHttpServer, OpsRepository, threading.Thread]:
+    # Persistent installations keep captured JPEGs beside the ledger, while
+    # in-memory tests remain diskless unless they explicitly provide a folder.
+    if snapshot_dir is None and db_path != ":memory:":
+        db_abs = os.path.abspath(db_path)
+        snapshot_dir = os.path.join(os.path.dirname(db_abs), "snapshots", os.path.basename(db_abs))
     repo = OpsRepository(db_path)
     if seed_demo:
         repo.seed_demo_data()
-    server = OpsGovernanceHttpServer((host, port), repo=repo, policy=SecurityPolicy(), tls_cert_path=tls_cert_path, tls_key_path=tls_key_path)
+    server = OpsGovernanceHttpServer((host, port), repo=repo, policy=SecurityPolicy(), tls_cert_path=tls_cert_path, tls_key_path=tls_key_path, snapshot_dir=snapshot_dir)
     thread = threading.Thread(target=server.serve_forever, name="ops-governance-http", daemon=True)
     thread.start()
     return server, repo, thread
@@ -75,6 +81,7 @@ def launch_desktop_gui(
         OncallAndFirmwareWidget,
         ShiftHandoverWidget,
         OpsWorkbenchController,
+        open_real_capture_dialog,
         Top5InfraredHotspotCard,
     )
 
@@ -231,6 +238,9 @@ def launch_desktop_gui(
     btn_diag_active = QPushButton("全量抓图诊断（主动 TCP 探口）")
     diag_bar.addWidget(btn_diag_passive)
     diag_bar.addWidget(btn_diag_active)
+    btn_real_capture = QPushButton("真实相机抓图与测温")
+    btn_real_capture.clicked.connect(lambda: open_real_capture_dialog(controller, window))
+    diag_bar.addWidget(btn_real_capture)
     diag_bar.addStretch()
     diag_output = QTextEdit()
     diag_output.setReadOnly(True)
