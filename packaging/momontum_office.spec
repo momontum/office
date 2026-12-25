@@ -16,6 +16,8 @@ a = Analysis(
         'ledger_import_service',
         'admin_auth',
         'backup_service',
+        'local_recovery',
+        'desktop.recovery_window',
         'ir_capture_diagnostics',
         'crud_domain_service',
         'concurrency_stress',

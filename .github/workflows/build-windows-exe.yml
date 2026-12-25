@@ -44,7 +44,7 @@ jobs:
 
       - name: Verify Windows dashboard, camera, and release contracts
         run: |
-          python -m unittest tests.test_p412_dashboard_readiness tests.test_p413_client_coordination tests.test_p414_route_dispatch tests.test_p415_camera_integration tests.test_p416_capture_workbench tests.test_p417_windows_release -v
+          python -m unittest tests.test_p412_dashboard_readiness tests.test_p413_client_coordination tests.test_p414_route_dispatch tests.test_p415_camera_integration tests.test_p416_capture_workbench tests.test_p417_windows_release tests.test_p418_local_recovery -v
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node scripts/verify_web_dashboard.mjs
 
@@ -53,7 +53,10 @@ jobs:
         timeout-minutes: 2
         env:
           QT_QPA_PLATFORM: offscreen
-        run: python -m scripts.verify_desktop_startup
+        run: |
+          python -m scripts.verify_desktop_startup
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -c "from PySide6.QtWidgets import QApplication; from PySide6.QtCore import QTimer; from desktop.recovery_window import run_recovery_window; app=QApplication([]); QTimer.singleShot(100, app.quit); raise SystemExit(run_recovery_window())"
 
       - name: Run regression tests and verify standalone startup
         run: |
@@ -86,6 +89,38 @@ jobs:
         shell: pwsh
         run: |
           ./scripts/verify_windows_exe.ps1 -ExePath dist/MomontumOpsWorkbench.exe -Port 18765 -ExpectedVersion "${{ steps.version.outputs.version }}"
+
+      - name: Verify bundled local backup and isolated recovery
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:TEMP ("office_recovery_ci_" + [Guid]::NewGuid().ToString("N"))
+          New-Item -ItemType Directory -Path $root | Out-Null
+          try {
+            $env:OFFICE_RECOVERY_FIXTURE = Join-Path $root "fixture.sqlite3"
+            python -c "import os; from mcp_http_server import OpsRepository; r=OpsRepository(os.environ['OFFICE_RECOVERY_FIXTURE']); r.create_camera({'cabinet':'CI','channel_no':'CI-1','camera_name':'backup-fixture','ip_address':'10.10.0.7'}); r.close()"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            $exe = (Resolve-Path dist/MomontumOpsWorkbench.exe).Path
+            $zip = Join-Path $root "backup.zip"
+            $destination = Join-Path $root "restored"
+            $commands = @(
+              "--backup-local `"$zip`" --db `"$env:OFFICE_RECOVERY_FIXTURE`"",
+              "--verify-local-backup `"$zip`"",
+              "--restore-local `"$zip`" --restore-dir `"$destination`""
+            )
+            foreach ($command in $commands) {
+              $proc = Start-Process -FilePath $exe -ArgumentList $command -Wait -PassThru
+              if ($proc.ExitCode -ne 0) { throw "Bundled recovery failed ($($proc.ExitCode))" }
+            }
+            $env:OFFICE_RESTORED_FIXTURE = Join-Path $destination "ops_ledger.sqlite3"
+            python -c "import os, sqlite3; c=sqlite3.connect(os.environ['OFFICE_RESTORED_FIXTURE']); assert c.execute('SELECT camera_name, ip_address FROM camera_ledger').fetchall()==[('backup-fixture','10.10.0.7')]; c.close()"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            $proc = Start-Process -FilePath $exe -ArgumentList $commands[2] -Wait -PassThru
+            if ($proc.ExitCode -eq 0) { throw "Recovery unexpectedly overwrote existing directory" }
+          } finally {
+            Remove-Item Env:OFFICE_RECOVERY_FIXTURE -ErrorAction SilentlyContinue
+            Remove-Item Env:OFFICE_RESTORED_FIXTURE -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $root -Recurse -Force
+          }
 
       - name: Build and verify Windows portable ZIP
         shell: pwsh

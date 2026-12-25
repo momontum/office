@@ -1,4 +1,4 @@
-# Windows 10 x64 部署、打包与鸿蒙联调运维手册 (v2.5.0 GA)
+# Windows 10/11 x64 部署、打包与运维手册 (v5.8.0 候选版)
 
 ## 1. Windows 使用与升级
 
@@ -8,6 +8,26 @@
 - 显式路径示例：`MomontumOpsWorkbench.exe --config "D:\OfficeData\ops_workbench_config.json" --db "D:\OfficeData\ops_ledger.sqlite3"`。显式参数与开机自启保持实际路径；建议绝对路径。
 - 新生产数据库默认无演示相机、温度及知识库记录。需要演示必须显式指定尚不存在的隔离库，例如 `MomontumOpsWorkbench.exe --demo --db demo-new.sqlite3`。
 - 解压 ZIP 内 `SHA256SUMS.txt` 为内容校验清单，CI 另提供 EXE 和 ZIP 文件 SHA-256；哈希不是代码签名。
+
+### P418 本地完整备份与恢复（先彻底退出 Office）
+
+绿色版双击 `Open-Office-Recovery.cmd`，也可在 PowerShell 执行 `Start-Process .\MomontumOpsWorkbench.exe -ArgumentList '--recovery'` 打开独立工具。选择真实数据库、配置、ZIP 保存位置。若没有配置，可明确使用默认配置。
+
+- 完整 ZIP 包保留 SQLite 已提交数据（含 WAL）、原始配置、数据库对应的 `snapshots/<数据库文件名>/cam_*.jpg` 抓图。不是脱敏热备或诊断支持包；**未加密，包含敏感信息**，不得上传到公共站点。
+- 校验检查文件白名单、SHA-256、SQLite quick_check 和配置格式；校验和不是签名，不能证明来源可信。只恢复本人可信的备份。
+- 恢复始终创建独立新目录，拒绝覆盖已有目录；配置改为新库绝对路径、关闭配置中的自启标志、绑定本机环回地址。已有 Windows 自启注册项不修改，测试副本时请使用明确的路径和空闲端口。现场数据库、抓图与原始配置不会被替换。
+- 恢复副本启动前确保生产应用已退出，按工具显示的 `--config`、`--db` 路径启动；验证数据后再手动切换。TLS 私钥、外部证书及非默认抓图目录需另外安全备份。
+- 迁移前的 `.pre_migrate_*.bak` 现在使用 SQLite Online Backup API，而非直接复制主数据库文件。
+
+命令行模式（窗口版 EXE 请用 PowerShell 的 `Start-Process -Wait -PassThru` 检查退出码）：
+
+```powershell
+Start-Process .\MomontumOpsWorkbench.exe -Wait -PassThru -ArgumentList '--backup-local "D:\Backup\office.zip" --db "D:\OfficeData\ops_ledger.sqlite3" --config "D:\OfficeData\ops_workbench_config.json"'
+Start-Process .\MomontumOpsWorkbench.exe -Wait -PassThru -ArgumentList '--verify-local-backup "D:\Backup\office.zip"'
+Start-Process .\MomontumOpsWorkbench.exe -Wait -PassThru -ArgumentList '--restore-local "D:\Backup\office.zip" --restore-dir "D:\OfficeRestored"'
+```
+
+`--backup-local` 不指定配置时会尝试数据库同目录配置，若不存在则使用默认设置。恢复目标目录必须不存在、父目录已存在。完整备份应留出足够磁盘空间用于 ZIP 与临时校验副本。
 
 ### 源码开发环境
 

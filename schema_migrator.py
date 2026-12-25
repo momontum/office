@@ -2,9 +2,12 @@
 from __future__ import annotations
 
 import os
-import shutil
 import sqlite3
 import time
+import uuid
+from pathlib import Path
+
+from local_recovery import snapshot_sqlite
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 
@@ -654,6 +657,7 @@ def apply_migrations(
     backup_before_upgrade: bool = True,
 ) -> Dict[str, Any]:
     """幂等执行全部未应用迁移；若存在旧版磁盘库且有待执行迁移，先生成 .pre_migrate.bak 备份。"""
+    had_tables = bool(conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").fetchone())
     conn.execute("PRAGMA journal_mode=WAL;")
     conn.execute(
         """
@@ -671,10 +675,10 @@ def apply_migrations(
 
     backup_file: Optional[str] = None
     if pending and backup_before_upgrade and db_path and db_path != ":memory:" and os.path.exists(db_path):
-        if os.path.getsize(db_path) > 0:
+        if had_tables:
             ts_tag = time.strftime("%Y%m%d_%H%M%S", time.gmtime())
-            backup_file = f"{db_path}.pre_migrate_{ts_tag}.bak"
-            shutil.copy2(db_path, backup_file)
+            backup_file = f"{db_path}.pre_migrate_{ts_tag}_{uuid.uuid4().hex[:8]}.bak"
+            snapshot_sqlite(conn, Path(backup_file), require_office=False)
 
     newly_applied: List[int] = []
     now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())

@@ -14,12 +14,14 @@ if str(ROOT) not in sys.path:
 from app_version import APP_VERSION
 
 EXE_NAME = "MomontumOpsWorkbench.exe"
+RECOVERY_NAME = "Open-Office-Recovery.cmd"
 PACKAGE_NAME = f"Office-v{APP_VERSION}-Windows-x64.zip"
 DOCUMENTS = ("docs/WINDOWS_OPS_MANUAL.md", "docs/CAMERA_INTEGRATION.md")
-PAYLOADS = frozenset((EXE_NAME, "portable.flag", "README.txt", *DOCUMENTS))
+PAYLOADS = frozenset((EXE_NAME, "portable.flag", "README.txt", RECOVERY_NAME, *DOCUMENTS))
 CONTENTS = PAYLOADS | {"RELEASE.json", "SHA256SUMS.txt"}
 READ_ME = f"""Momontum Office v{APP_VERSION} - Windows 10/11 x64
 Extract the entire ZIP to a writable folder. Run {EXE_NAME}.
+Double-click Open-Office-Recovery.cmd after closing Office to create or verify a full local backup, or restore to a new folder.
 No Python installation required. FFmpeg is optional for RTSP capture.
 First launch has an empty ledger. Set your local administrator password and import your actual devices.
 Data is stored in data/ next to the executable (legacy state next to the executable is preserved).
@@ -59,7 +61,8 @@ def build_portable(exe: Path, output: Path, root: Path = ROOT) -> dict:
     if not exe.is_file() or exe.suffix.lower() != ".exe":
         raise ValueError("WINDOWS_EXE_REQUIRED")
     payloads = {EXE_NAME: exe.read_bytes(), "portable.flag": b"office-portable-v1\n",
-                "README.txt": READ_ME.encode("utf-8")}
+                "README.txt": READ_ME.encode("utf-8"),
+                RECOVERY_NAME: b'@echo off\r\nstart "" "%~dp0MomontumOpsWorkbench.exe" --recovery\r\n'}
     if not payloads[EXE_NAME].startswith(b"MZ"):
         raise ValueError("INVALID_WINDOWS_EXECUTABLE")
     for doc in DOCUMENTS:

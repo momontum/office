@@ -11,7 +11,7 @@
 
 CI 同时构建独立 EXE 和 `Office-v5.8.0-Windows-x64.zip`，校验 Windows 文件属性、运行时、OpenAPI、MCP 版本及绿色版解压启动。绿色版完整解压至可写目录，双击 EXE，数据保存在同目录 `data/`；独立 EXE 默认使用 `%LOCALAPPDATA%\MomontumOpsWorkbench`。保留已识别的旧库；若同时发现多个数据目录，停止启动并要求明确指定 `--config` 和 `--db`，不自动合并或覆盖。
 
-新建生产库不再自动填入演示相机及假温度；请导入真实台账。需要隔离演示时，明确执行 `MomontumOpsWorkbench.exe --demo --db demo-new.sqlite3`，该路径必须不存在。升级前彻底关闭程序并备份完整数据库、配置和快照，替换程序文件，不覆盖数据目录。本轮候选构建不等于已正式发行或签名。
+新建生产库不再自动填入演示相机及假温度；请导入真实台账。需要隔离演示时，明确执行 `MomontumOpsWorkbench.exe --demo --db demo-new.sqlite3`，该路径必须不存在。升级前彻底关闭程序并备份完整数据库、配置和快照，替换程序文件，不覆盖数据目录。本轮候选构建不等于已正式发行或签名。P418 新增独立完整备份/校验/恢复工具：关闭 Office 后双击绿色版 `Open-Office-Recovery.cmd` 或传入 `--recovery`，恢复仅写入新目录；完整包未加密且未脱敏，须妥善保护。详见 [Windows 运维手册](docs/WINDOWS_OPS_MANUAL.md)。
 
 ## 快速开始
 

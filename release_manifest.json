@@ -1,8 +1,8 @@
 {
   "release": "v5.8.0",
-  "generated_at": "2026-12-25T07:30:13Z",
-  "file_count": 185,
-  "total_bytes": 1829628,
+  "generated_at": "2026-12-25T08:17:23Z",
+  "file_count": 188,
+  "total_bytes": 1858590,
   "files": [
     {
       "path": ".gitattributes",
@@ -17,7 +17,7 @@
     {
       "path": "AGENTS.md",
       "size_bytes": 6894,
-      "sha256": "8d7591fb4b68ec778e4a028811beddb8cb9688523f3aa87e775930d394ed7d95"
+      "sha256": "425cc3ae4ad30d4a172931058de7c23e3ce64f186d3a5c2a386613cb855be21c"
     },
     {
       "path": "CHANGELOG.md",
@@ -26,8 +26,8 @@
     },
     {
       "path": "README.md",
-      "size_bytes": 6586,
-      "sha256": "719af87d0c97382a7a96a03858db6e6b869876bd649e958f7bce57c210445013"
+      "size_bytes": 6861,
+      "sha256": "8e2d4a58a4a75c3639de3486be83686ecef6bf6b643431d55384fdfab1ddd5c6"
     },
     {
       "path": "admin_auth.py",
@@ -230,6 +230,11 @@
       "sha256": "dbe529cf279b0cdfee29ac69bb939bb152bbcaa72c4fb8b82f8167ef3306e496"
     },
     {
+      "path": "local_recovery.py",
+      "size_bytes": 9282,
+      "sha256": "d3d84eed4c9748a8abdfedc448b7cfb5bf665e4d45338a24273b6733889a2f4b"
+    },
+    {
       "path": "maintenance_window.py",
       "size_bytes": 3886,
       "sha256": "5571167d8078be515f4a772707210a7bc6da87dda94f31dbf2757031c184d041"
@@ -296,8 +301,8 @@
     },
     {
       "path": "perf_baseline_report.json",
-      "size_bytes": 1378,
-      "sha256": "ef03c6d707e815541ee9fd501e41882b0c9e6c8f7020861c680b68e23d0fb466"
+      "size_bytes": 1377,
+      "sha256": "d243532acee5006133d836d0e7bc837fc2579c06d2ca78d2deed3a4d3e38546d"
     },
     {
       "path": "periodic_ops_report.py",
@@ -351,8 +356,8 @@
     },
     {
       "path": "schema_migrator.py",
-      "size_bytes": 26736,
-      "sha256": "0d9e725dfd9d6eaca717b40cca881424a405656ab5c15d23150679f65a4e124a"
+      "size_bytes": 26962,
+      "sha256": "b2253b829a63e51ff642b59c5e9ef55ed3ccd64bfb6857d573f5cf3197b6711d"
     },
     {
       "path": "security_audit_suite.py",
@@ -426,8 +431,8 @@
     },
     {
       "path": ".github/workflows/build-windows-exe.yml",
-      "size_bytes": 5315,
-      "sha256": "5d05b085024bb14766f1e9f736bb27be84ea479a031100d3b8fc74c7767dea11"
+      "size_bytes": 7800,
+      "sha256": "595ac7528bc3d15f8f1426dfbb4952e8ca504e22816fe193d07b91f541ed5141"
     },
     {
       "path": "desktop/__init__.py",
@@ -441,13 +446,18 @@
     },
     {
       "path": "desktop/main_app.py",
-      "size_bytes": 15702,
-      "sha256": "2fda68792fd08153c262f9e1bb23b7d829dcd13f21932cd815fbce62aab499aa"
+      "size_bytes": 18133,
+      "sha256": "84ca53bef43d581eff70c0ac6ec1d28fe4547392227edbc3698024cfd00cb200"
     },
     {
       "path": "desktop/ops_dashboard_widgets.py",
       "size_bytes": 131387,
       "sha256": "9a21002ef054feebb2a189fbec0099f3c36316da657d3730da440f54ac827206"
+    },
+    {
+      "path": "desktop/recovery_window.py",
+      "size_bytes": 3662,
+      "sha256": "25c6589850a7e6c535123a933f40ab84cc92f68741f19031578a1d18c8a9b358"
     },
     {
       "path": "desktop/win_autostart.py",
@@ -461,8 +471,8 @@
     },
     {
       "path": "docs/CODEX_MASTER_HANDOVER.md",
-      "size_bytes": 87948,
-      "sha256": "14993a677af7d45983daa9f02612f41c00837a77f50efdbdc242830d7da3eaeb"
+      "size_bytes": 88319,
+      "sha256": "bf14495978af4b0613935d13e214d64b39b88a7ab0614e1bd1942196b7599397"
     },
     {
       "path": "docs/FINAL_SIGNOFF_P201_P248.md",
@@ -486,8 +496,8 @@
     },
     {
       "path": "docs/PERFORMANCE_BASELINE.md",
-      "size_bytes": 910,
-      "sha256": "90ff1c559b3a890760150c74d4ae48f65188ef381fdd4a42babc09ce4fde4fc9"
+      "size_bytes": 908,
+      "sha256": "49a4e3e5b6debbe3b257c82e8706b09549d641f21ead4310f443004f36ba9178"
     },
     {
       "path": "docs/V5_0_0_RELEASE_OVERVIEW.md",
@@ -501,8 +511,8 @@
     },
     {
       "path": "docs/WINDOWS_OPS_MANUAL.md",
-      "size_bytes": 4633,
-      "sha256": "b816f532cb64fb9587e0462e900ab3ce6d882f6794db5f64ab583506dbbf72da"
+      "size_bytes": 6861,
+      "sha256": "8670a18eba0b75dab23f8c897103f34e090671d83619744f60131ffb78b3c0cb"
     },
     {
       "path": "docs/openapi_v5_7_0.json",
@@ -561,8 +571,8 @@
     },
     {
       "path": "packaging/momontum_office.spec",
-      "size_bytes": 3510,
-      "sha256": "7e5d05a8ec2fc0060fdd46eacf2cf46bab81f17c8b659014f914aa343e90afa0"
+      "size_bytes": 3571,
+      "sha256": "f81962da071c29747d9e2bf02b97b317036fb2fb724dbe5d6a6357631c570434"
     },
     {
       "path": "packaging/momontum_office_setup.iss",
@@ -621,8 +631,8 @@
     },
     {
       "path": "scripts/build_portable_windows.py",
-      "size_bytes": 4459,
-      "sha256": "bb04ce3be873efd839848de577418e9694348317e2137ee8c7369fe3607991ab"
+      "size_bytes": 4749,
+      "sha256": "a05ed872d2e4834374f90f5a9c43e83585452ade45d2155653fea6543f7d40f4"
     },
     {
       "path": "scripts/generate_perf_baseline.py",
@@ -926,8 +936,13 @@
     },
     {
       "path": "tests/test_p417_windows_release.py",
-      "size_bytes": 6723,
-      "sha256": "c962d3b596be2b31e117eed9d6c0c94047a4ce4c1bf65afd04a8d69f1e77c416"
+      "size_bytes": 6810,
+      "sha256": "67f4c1f8a1c7384d77fa10a316be65c9baeb763faee944d76a0f4645f23b2ed4"
+    },
+    {
+      "path": "tests/test_p418_local_recovery.py",
+      "size_bytes": 7567,
+      "sha256": "8b581b9c62ffd0856ee134160f7e9eda2875098677c1022b06bef2790355230c"
     }
   ]
 }

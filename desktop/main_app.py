@@ -8,6 +8,7 @@ import sys
 import threading
 import webbrowser
 from typing import Optional
+from pathlib import Path
 
 from app_version import APP_VERSION
 from admin_auth import AdminAuthManager
@@ -321,7 +322,41 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--start-minimized", action="store_true", help="启动后直接隐藏至系统托盘")
     parser.add_argument("--tls-cert", default=None, help="局域网 HTTPS 服务端证书 PEM 路径")
     parser.add_argument("--tls-key", default=None, help="局域网 HTTPS 服务端私钥 PEM 路径")
+    recovery = parser.add_mutually_exclusive_group()
+    recovery.add_argument("--recovery", action="store_true", help="启动独立的本地备份与恢复窗口")
+    recovery.add_argument("--backup-local", metavar="ZIP", help="完整备份到新 ZIP（退出 Office 后执行）")
+    recovery.add_argument("--verify-local-backup", metavar="ZIP", help="离线校验完整备份")
+    recovery.add_argument("--restore-local", metavar="ZIP", help="恢复完整备份到新的独立目录")
+    parser.add_argument("--restore-dir", help="恢复目标目录，必须尚不存在")
     args = parser.parse_args(argv)
+    if args.restore_dir and not args.restore_local:
+        parser.error("--restore-dir 仅用于 --restore-local")
+    if args.recovery or args.backup_local or args.verify_local_backup or args.restore_local:
+        if args.demo or args.init_admin or args.headless or args.start_minimized or args.host or args.port is not None or args.tls_cert or args.tls_key:
+            parser.error("本地恢复模式不能与正常启动参数同时使用")
+        if not args.backup_local and (args.config or args.db):
+            parser.error("--db / --config 仅用于 --backup-local 指定源数据")
+        try:
+            from local_recovery import create_local_backup, verify_local_backup, restore_local_backup
+            if args.recovery:
+                from desktop.recovery_window import run_recovery_window
+                return run_recovery_window()
+            if args.backup_local:
+                if not args.db or args.db == ":memory:":
+                    parser.error("--backup-local 必须明确指定磁盘 --db")
+                source = Path(args.db)
+                config = Path(args.config) if args.config else source.parent / "ops_workbench_config.json"
+                info = create_local_backup(source, config if args.config or config.exists() else None, Path(args.backup_local))
+            elif args.verify_local_backup:
+                info = verify_local_backup(Path(args.verify_local_backup))
+            else:
+                if not args.restore_dir:
+                    parser.error("--restore-local 必须指定 --restore-dir")
+                info = restore_local_backup(Path(args.restore_local), Path(args.restore_dir))
+            print(json.dumps(info, ensure_ascii=False))
+            return 0
+        except Exception as exc:
+            parser.error(f"本地备份/恢复失败: {exc}")
 
     try:
         config_path, data_root = resolve_config_location(

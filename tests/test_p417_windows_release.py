@@ -117,6 +117,7 @@ class WindowsReleaseTest(unittest.TestCase):
             with zipfile.ZipFile(zip_path) as archive:
                 self.assertNotIn(DATABASE_NAME, archive.namelist())
                 self.assertIn("portable.flag", archive.namelist())
+                self.assertIn(b"--recovery", archive.read("Open-Office-Recovery.cmd"))
                 self.assertEqual(archive.read(EXE_NAME), exe.read_bytes())
             with zipfile.ZipFile(zip_path, "a") as archive:
                 archive.writestr("unexpected.db", b"leak")
