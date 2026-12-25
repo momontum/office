@@ -3,12 +3,159 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
+import queue
+import threading
+import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Tuple
+
+from desktop.ledger_spreadsheet import LEDGER_FILE_FILTER, load_ledger_file, save_ledger_export, save_path_with_suffix
+
+
+SCHEDULER_NAMES = {
+    "patrol": "定时巡检",
+    "backup": "自动热备",
+    "federation_sync": "联邦同步",
+    "alert_escalation": "告警升级",
+    "report_archive": "报告归档",
+}
+SCHEDULER_MODES = {
+    "day_ops": "白班常态运维",
+    "night_watch": "夜间值守",
+    "maintenance_quiet": "计划检修静默",
+    "all_paused": "全部暂停",
+}
+
+
+def scheduler_status_count(states: Any) -> int:
+    """Reject incomplete/ambiguous readbacks rather than reporting false zero."""
+    if not isinstance(states, dict) or set(states) != set(SCHEDULER_NAMES):
+        raise ValueError("调度器状态不完整")
+    for state in states.values():
+        if not isinstance(state, dict) or type(state.get("running")) is not bool:
+            raise ValueError("调度器运行态无效")
+        interval = state.get("interval_sec")
+        if type(interval) not in (int, float) or not math.isfinite(interval) or interval <= 0:
+            raise ValueError("调度器间隔无效")
+    return sum(state["running"] for state in states.values())
+
+
+def scheduler_profile_preview(result: Dict[str, Any], profile: str) -> str:
+    """Use projected 'applied' values, not the API's actual running_count."""
+    if (profile not in SCHEDULER_MODES or result.get("http_status") != 200
+            or result.get("ok") is not True or result.get("dry_run") is not True
+            or result.get("profile") != profile):
+        raise ValueError("模式预检失败，未提交切换")
+    current, projected = result.get("schedulers"), result.get("applied")
+    before, after = scheduler_status_count(current), scheduler_status_count(projected)
+    if result.get("running_count") != before:
+        raise ValueError("模式预检状态不一致")
+    lines = [f"{SCHEDULER_MODES[profile]}：当前 {before}/5 → 预期 {after}/5 运行"]
+    for key, label in SCHEDULER_NAMES.items():
+        a, b = current[key], projected[key]
+        lines.append(f"{label}：{'运行' if a['running'] else '停止'} ({a['interval_sec']:g} 秒) → "
+                     f"{'运行' if b['running'] else '停止'} ({b['interval_sec']:g} 秒)")
+    lines.append("此操作影响巡检、告警升级、备份等后台任务。请确认现场运维安排；预检不是事务锁。")
+    return "\n".join(lines)
+
+
+CAMERA_CAPTURE_DRIVERS = {
+    "hikvision_isapi": "海康 ISAPI HTTP",
+    "dahua_http": "大华 CGI HTTP",
+    "rtsp_ffmpeg": "RTSP / FFmpeg",
+}
+CAPTURE_ERROR_LABELS = {
+    "CAPTURE_TIMEOUT": "抓图超时，请检查链路、设备负载和超时设置。",
+    "CAPTURE_AUTH_FAILED": "设备认证失败，请核对账号、密码及认证方式。",
+    "CAPTURE_UNREACHABLE": "连接或协议请求失败，请检查地址、端口及设备接口。",
+    "CAPTURE_INVALID_PARAM": "抓图参数或设备响应无效。",
+    "CAPTURE_DRIVER_ERROR": "驱动执行失败；RTSP 模式请检查本机 FFmpeg。",
+    "CAPTURE_CIRCUIT_OPEN": "该设备已触发熔断，请等待冷却后核实再试。",
+    "UNKNOWN_DRIVER": "服务端不支持此抓图驱动。",
+}
+
+
+class _NoCaptureRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def local_capture_origin(base_url: str) -> bool:
+    """Real camera credentials may only be submitted to the local workbench."""
+    try:
+        url = urllib.parse.urlsplit(base_url)
+        return (url.scheme in ("http", "https") and url.hostname in ("127.0.0.1", "::1")
+                and url.username is None and url.password is None
+                and url.path in ("", "/") and not url.query and not url.fragment
+                and url.port is not None and 1 <= url.port <= 65535)
+    except (TypeError, ValueError):
+        return False
+
+
+def _finite_number(value: Any) -> bool:
+    try:
+        return type(value) in (int, float) and math.isfinite(value)
+    except OverflowError:
+        return False
+
+
+def camera_capture_result_summary(result: Any, camera_id: int, driver: str) -> str:
+    """Present only validated fields; never display raw device errors or credentials."""
+    uncertain = "抓图结果无法确认，请核实告警、测温历史与设备状态，不要立即重复提交。"
+    if not isinstance(result, dict):
+        return uncertain
+    status = result.get("http_status")
+    if status in (401, 403, 405):
+        return "操作未获授权，请检查 Office 登录状态与运维员权限。"
+    if status == 422:
+        return "服务端拒绝抓图参数，请检查台账地址及所填参数。"
+    if status == 404:
+        return "相机台账记录或抓图接口不存在，请刷新台账并确认版本。"
+    if status != 200:
+        return uncertain
+    item = result.get("capture")
+    if (not isinstance(item, dict) or item.get("camera_id") != camera_id
+            or item.get("driver") != driver or type(item.get("ok")) is not bool
+            or result.get("ok") is not item["ok"]):
+        return uncertain
+    breaker = result.get("breaker")
+    breaker_note = ""
+    if isinstance(breaker, dict) and breaker.get("state") == "open":
+        delay = breaker.get("retry_after_sec")
+        breaker_note = "\n熔断：开启" + (f"，剩余约 {delay:.1f} 秒" if _finite_number(delay) and delay >= 0 else "")
+    if not item["ok"]:
+        code = item.get("error_code")
+        message = CAPTURE_ERROR_LABELS.get(code, "抓图失败，请检查设备及服务端诊断。") if isinstance(code, str) else "抓图失败，请检查设备及服务端诊断。"
+        if item.get("error_detail") == "FFMPEG_NOT_INSTALLED":
+            message = "本机未找到 FFmpeg，请安装后确认服务进程 PATH。"
+        return message + breaker_note
+    size, elapsed = item.get("snapshot_bytes"), item.get("elapsed_ms")
+    if type(size) is not int or size <= 0 or not _finite_number(elapsed) or elapsed < 0:
+        return uncertain
+    lines = [f"抓图成功：{size:,} 字节，耗时 {elapsed:.1f} 毫秒。"]
+    if item.get("snapshot_path"):
+        lines.append("服务端已写入快照。")
+    temperatures = [item.get(k) for k in ("max_temp_c", "min_temp_c", "avg_temp_c")]
+    if any(v is not None and not _finite_number(v) for v in temperatures):
+        return uncertain
+    for label, value in zip(("最高", "最低", "平均"), temperatures):
+        if value is not None:
+            lines.append(f"{label}温度：{value:.2f} °C")
+    recorded = result.get("recorded_sample")
+    if result.get("sample_error") == "SAMPLE_REJECTED" and recorded is None:
+        lines.append("测温值未通过台账校验，本次未写入测温历史。")
+    elif temperatures[0] is None and recorded is None:
+        lines.append("未读取最高温度；本次未写入测温历史。")
+    elif isinstance(recorded, dict) and temperatures[0] is not None and _finite_number(recorded.get("max_temp_c")):
+        lines.append("已写入测温历史。")
+    else:
+        lines.append("测温写入状态无法确认，请检查历史记录。")
+    return "\n".join(lines)
 
 
 @dataclass(frozen=True)
@@ -38,6 +185,7 @@ class OpsWorkbenchController:
         method: str = "GET",
         raw_body: Optional[bytes] = None,
         content_type: str = "application/json",
+        timeout: float = 8.0,
     ) -> Tuple[int, Dict[str, str], bytes]:
         headers: Dict[str, str] = {}
         if raw_body is not None:
@@ -46,7 +194,12 @@ class OpsWorkbenchController:
             headers["Authorization"] = f"Bearer {self.bearer_token}"
         req = urllib.request.Request(f"{self.base_url}{path}", data=raw_body, headers=headers, method=method)
         try:
-            with urllib.request.urlopen(req, timeout=8) as resp:
+            # Do not forward a local camera request (credentials + bearer) to
+            # a proxy or redirected endpoint, even with system proxy settings.
+            open_request = urllib.request.urlopen
+            if path == "/api/v1/ir/capture/run" and local_capture_origin(self.base_url):
+                open_request = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoCaptureRedirect()).open
+            with open_request(req, timeout=timeout) as resp:
                 return resp.status, {k.lower(): v for k, v in resp.headers.items()}, resp.read()
         except urllib.error.HTTPError as err:
             return err.code, {k.lower(): v for k, v in err.headers.items()}, err.read()
@@ -57,9 +210,10 @@ class OpsWorkbenchController:
         *,
         method: str = "GET",
         payload: Optional[Dict[str, Any]] = None,
+        timeout: float = 8.0,
     ) -> Tuple[int, Dict[str, Any]]:
         raw = json.dumps(payload).encode("utf-8") if payload is not None else None
-        code, _, resp_raw = self._call(path, method=method, raw_body=raw)
+        code, _, resp_raw = self._call(path, method=method, raw_body=raw, timeout=timeout)
         data = json.loads(resp_raw.decode("utf-8")) if resp_raw else {}
         data["http_status"] = code
         return code, data
@@ -118,6 +272,29 @@ class OpsWorkbenchController:
             )
         return cards
 
+    def fetch_camera_ir_history(self, camera_id: int, limit: int) -> Dict[str, Any]:
+        if (type(camera_id) is not int or not 1 <= camera_id <= 2**63 - 1
+                or type(limit) is not int or not 1 <= limit <= 200):
+            raise ValueError("测温历史查询参数无效。")
+        code, data = self._call_json(f"/api/v1/ir/cameras/{camera_id}/history?limit={limit}", timeout=5)
+        if code == 404:
+            raise LookupError("点位已不存在，请刷新台账。")
+        if code != 200:
+            raise RuntimeError(f"读取测温历史失败（HTTP {code}）。")
+        points = data.get("points")
+        if (data.get("ok") is not True or data.get("camera_id") != camera_id
+                or not isinstance(points, list) or len(points) > limit
+                or any(not isinstance(data.get(key), str) for key in ("cabinet", "channel_no", "camera_name"))):
+            raise ValueError("测温历史响应格式无效。")
+        for point in points:
+            if (not isinstance(point, dict) or point.get("cabinet") != data["cabinet"]
+                    or point.get("camera_name") != data["camera_name"]
+                    or not isinstance(point.get("sampled_at"), str)
+                    or not all(_finite_number(point.get(key)) for key in ("max_temp_c", "threshold_c"))
+                    or point.get("is_alert") not in (0, 1)):
+                raise ValueError("测温历史包含无效或不匹配的采样。")
+        return data
+
     def export_observability_bundle(self, output_dir: str, datasource_uid: str = "prometheus-ops") -> Dict[str, str]:
         os.makedirs(output_dir, exist_ok=True)
         code_am, _, raw_am = self._call("/api/v1/ir/alertmanager-rules")
@@ -152,6 +329,49 @@ class OpsWorkbenchController:
             raise RuntimeError(f"Failed to list cameras: HTTP {code}")
         return list(data.get("items", []))
 
+    def list_cameras_page(
+        self, cabinet: Optional[str] = None, status: Optional[str] = None,
+        keyword: Optional[str] = None, limit: int = 100, after_id: int = 0,
+    ) -> Dict[str, Any]:
+        params = {"limit": limit, "after_id": after_id}
+        if cabinet:
+            params["cabinet"] = cabinet
+        if status:
+            params["status"] = status
+        if keyword:
+            params["q"] = keyword
+        code, data = self._call_json("/api/v1/cameras?" + urllib.parse.urlencode(params))
+        if code != 200 or data.get("ok") is not True:
+            raise RuntimeError(f"Failed to list camera page: HTTP {code}")
+        items = data.get("items")
+        if not isinstance(items, list) or len(items) > limit or data.get("returned") != len(items):
+            raise RuntimeError("Invalid camera page response")
+        ids = [item.get("id") for item in items]
+        more = data.get("has_more")
+        if (any(type(cid) is not int or cid <= after_id for cid in ids)
+                or ids != sorted(set(ids)) or type(more) is not bool
+                or data.get("after_id") != after_id or data.get("limit") != limit
+                or type(data.get("total")) is not int or data["total"] < len(items)
+                or (more and (len(ids) != limit or data.get("next_after_id") != ids[-1]))
+                or (not more and data.get("next_after_id") is not None)):
+            raise RuntimeError("Invalid camera pagination metadata")
+        return data
+
+    def camera_batch_preview(self, camera_ids: List[int], changes: Dict[str, Any]) -> Dict[str, Any]:
+        _, result = self._call_json("/api/v1/cameras", method="POST", payload={
+            "batch_action": "preview", "camera_ids": camera_ids, "changes": changes})
+        return result
+
+    def camera_batch_commit(self, camera_ids: List[int], changes: Dict[str, Any], preview_token: str) -> Dict[str, Any]:
+        _, result = self._call_json("/api/v1/cameras", method="POST", payload={
+            "batch_action": "commit", "camera_ids": camera_ids, "changes": changes, "preview_token": preview_token})
+        return result
+
+    def camera_batch_undo(self, batch_id: str) -> Dict[str, Any]:
+        _, result = self._call_json("/api/v1/cameras", method="POST", payload={
+            "batch_action": "undo", "batch_id": batch_id})
+        return result
+
     def create_camera(self, payload: Dict[str, Any]) -> Dict[str, Any]:
         _, data = self._call_json("/api/v1/cameras", method="POST", payload=payload)
         return data
@@ -171,13 +391,15 @@ class OpsWorkbenchController:
         code, _, raw = self._call(f"/api/v1/cameras/export/template{qs}")
         if code != 200:
             raise RuntimeError(f"Template export failed: HTTP {code}")
-        with open(output_path, "wb") as f:
-            f.write(raw)
+        save_ledger_export(output_path, raw)
         return output_path
 
     def import_ledger_csv(self, csv_path: str, *, commit: bool = False, mode: str = "insert_only") -> Dict[str, Any]:
-        with open(csv_path, "rb") as f:
-            raw = f.read()
+        with open(csv_path, "rb") as source:
+            raw = source.read()
+        return self.submit_ledger_import(raw, commit=commit, mode=mode)
+
+    def submit_ledger_import(self, raw: bytes, *, commit: bool = False, mode: str = "insert_only") -> Dict[str, Any]:
         endpoint = "/api/v1/cameras/import/commit" if commit else "/api/v1/cameras/import/preview"
         code, _, resp_raw = self._call(
             f"{endpoint}?mode={urllib.parse.quote(mode)}",
@@ -229,15 +451,31 @@ class OpsWorkbenchController:
         driver: str = "simulated",
         simulate_mode: str = "normal",
         simulate_temp_c: Optional[float] = None,
+        username: str = "",
+        password: str = "",
+        http_port: int = 80,
+        rtsp_port: int = 554,
+        timeout_sec: float = 3.0,
+        auth_mode: str = "digest",
+        rtsp_profile: str = "hikvision",
+        rtsp_stream: int = 0,
+        max_retries: int = 0,
+        retry_delay_sec: float = 0.25,
+        thermal_channel: int = 2,
     ) -> Dict[str, Any]:
         payload: Dict[str, Any] = {
-            "camera_id": camera_id,
-            "driver": driver,
-            "simulate_mode": simulate_mode,
+            "camera_id": camera_id, "driver": driver, "simulate_mode": simulate_mode,
+            "username": username, "password": password, "http_port": http_port,
+            "rtsp_port": rtsp_port, "timeout_sec": timeout_sec, "auth_mode": auth_mode,
+            "rtsp_profile": rtsp_profile, "rtsp_stream": rtsp_stream,
+            "max_retries": max_retries, "retry_delay_sec": retry_delay_sec,
+            "thermal_channel": thermal_channel,
         }
         if simulate_temp_c is not None:
             payload["simulate_temp_c"] = simulate_temp_c
-        _, data = self._call_json("/api/v1/ir/capture/run", method="POST", payload=payload)
+        # Four sequential HTTP exchanges may be needed for snapshot + thermal Digest.
+        # Cap the client deadline independently of untrusted user input.
+        _, data = self._call_json("/api/v1/ir/capture/run", method="POST", payload=payload, timeout=47.0)
         return data
 
     def list_federation_nodes(self) -> List[Dict[str, Any]]:
@@ -550,8 +788,7 @@ class OpsWorkbenchController:
         code, _, raw = self._call(f"/api/v1/cameras/export/csv{qs}")
         if code != 200:
             raise RuntimeError(f"Camera CSV export failed: HTTP {code}")
-        with open(output_path, "wb") as f:
-            f.write(raw)
+        save_ledger_export(output_path, raw)
         return output_path
 
     def export_ir_hotspots_csv(self, output_path: str, *, alerts_only: bool = False) -> str:
@@ -1289,6 +1526,27 @@ class OpsWorkbenchController:
             raise RuntimeError(f"Periodic ops report failed: HTTP {code}")
         return json.loads(raw.decode("utf-8")) if fmt == "json" else raw.decode("utf-8")
 
+    def export_periodic_ops_markdown(self, period: str, output_path: str) -> str:
+        if period not in ("weekly", "monthly"):
+            raise ValueError("报告周期无效")
+        report = self.get_periodic_ops_report(period=period, fmt="markdown")
+        if not isinstance(report, str) or not report.strip():
+            raise ValueError("报告内容为空")
+        # Only replace a user-selected file after fetching and writing a complete report.
+        dest = os.path.abspath(output_path)
+        pending = None
+        try:
+            with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", newline="\n",
+                                             dir=os.path.dirname(dest), delete=False) as stream:
+                pending = stream.name
+                stream.write(report)
+            os.replace(pending, dest)
+            pending = None
+        finally:
+            if pending is not None:
+                os.unlink(pending)
+        return dest
+
     def archive_periodic_ops_report(self, *, period: str = "weekly") -> Dict[str, Any]:
         _, data = self._call_json("/api/v1/reports/periodic/archive", method="POST", payload={"period": period})
         return data
@@ -1341,19 +1599,22 @@ class OpsWorkbenchController:
 # PySide6 桌面组件（延迟导入，保障 CI 无头环境零依赖导入）
 # ==============================================================================
 try:
-    from PySide6.QtCore import Qt
+    from PySide6.QtCore import Qt, QTimer
+    from desktop.ir_history_view import CameraIrHistoryDialog
+    from desktop.ui_layout import FlowLayout, prepare_table, place_window, scroll_page
     from PySide6.QtGui import QColor
     from PySide6.QtWidgets import (
         QComboBox,
         QDialog,
         QDialogButtonBox,
+        QDoubleSpinBox,
         QFileDialog,
         QFormLayout,
-        QHBoxLayout,
         QLabel,
         QLineEdit,
         QMessageBox,
         QPushButton,
+        QSpinBox,
         QTableWidget,
         QTableWidgetItem,
         QTextEdit,
@@ -1368,7 +1629,7 @@ try:
             super().__init__(parent)
             self.controller = controller
             self.setWindowTitle("管理员身份验证")
-            self.setFixedWidth(360)
+            self.resize(360, 170)
             layout = QVBoxLayout(self)
             form = QFormLayout()
             self.username_edit = QLineEdit("admin")
@@ -1383,6 +1644,7 @@ try:
             buttons.accepted.connect(self._attempt_login)
             buttons.rejected.connect(self.reject)
             layout.addWidget(buttons)
+            place_window(self, preferred=(400, 180))
 
         def _attempt_login(self) -> None:
             ok = self.controller.admin_login(self.username_edit.text().strip(), self.password_edit.text())
@@ -1390,6 +1652,224 @@ try:
                 self.accept()
             else:
                 QMessageBox.warning(self, "认证失败", "账号或密码错误，请重试。")
+
+    class CameraCaptureDialog(QDialog):
+        """One-shot real device capture; credentials never persist to app configuration."""
+
+        def __init__(self, controller: OpsWorkbenchController, cameras: List[Dict[str, Any]],
+                     parent: Optional[QWidget] = None) -> None:
+            super().__init__(parent)
+            self.controller = controller
+            self._pending = None
+            self._timer = QTimer(self)
+            self._timer.setInterval(100)
+            self._timer.timeout.connect(self._poll_result)
+            self.setWindowTitle("真实相机抓图与测温")
+            layout = QVBoxLayout(self)
+            info = QLabel("从台账选择已授权的现场相机。密码仅用于本次请求；抓图可能写入测温和告警记录。")
+            info.setWordWrap(True)
+            layout.addWidget(info)
+            self.fields = QWidget(self)
+            form = QFormLayout(self.fields)
+            form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
+            self.camera = QComboBox()
+            self.camera.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+            self.camera.setMinimumContentsLength(18)
+            self.camera.addItem("请选择台账设备", None)
+            for cam in cameras:
+                if type(cam.get("id")) is int and cam["id"] > 0:
+                    self.camera.addItem(f"{cam['id']} · {cam.get('camera_name', '')} · {cam.get('ip_address', '')} · {cam.get('channel_no', '')}", cam["id"])
+            self.driver = QComboBox()
+            self.driver.addItem("请选择驱动", None)
+            for key, label in CAMERA_CAPTURE_DRIVERS.items():
+                self.driver.addItem(label, key)
+            self.username = QLineEdit()
+            self.username.setMaxLength(256)
+            self.password = QLineEdit()
+            self.password.setMaxLength(256)
+            self.password.setEchoMode(QLineEdit.Password)
+            self.auth_mode = QComboBox()
+            self.auth_mode.addItem("Digest（默认）", "digest")
+            self.auth_mode.addItem("Basic（仅旧设备；明文 HTTP）", "basic")
+            self.http_port = QSpinBox()
+            self.http_port.setRange(1, 65535)
+            self.http_port.setValue(80)
+            self.rtsp_port = QSpinBox()
+            self.rtsp_port.setRange(1, 65535)
+            self.rtsp_port.setValue(554)
+            self.thermal_channel = QSpinBox()
+            self.thermal_channel.setRange(1, 999)
+            self.thermal_channel.setValue(2)
+            self.timeout = QDoubleSpinBox()
+            self.timeout.setRange(0.2, 10.0)
+            self.timeout.setDecimals(1)
+            self.timeout.setValue(3.0)
+            self.timeout.setSuffix(" 秒")
+            self.rtsp_profile = QComboBox()
+            for name, desc in (("hikvision", "海康"), ("dahua", "大华"), ("legacy", "旧版通道路径")):
+                self.rtsp_profile.addItem(desc, name)
+            self.rtsp_stream = QComboBox()
+            self.rtsp_stream.addItem("主码流", 0)
+            self.rtsp_stream.addItem("子码流", 1)
+            self.retries = QSpinBox()
+            self.retries.setRange(0, 2)
+            self.retries.setValue(1)
+            self.delay = QDoubleSpinBox()
+            self.delay.setRange(0.0, 1.0)
+            self.delay.setDecimals(2)
+            self.delay.setSingleStep(0.25)
+            self.delay.setValue(0.25)
+            self.delay.setSuffix(" 秒")
+            for label, field in (
+                ("台账设备", self.camera), ("抓图驱动", self.driver),
+                ("相机账号", self.username), ("相机密码", self.password),
+                ("HTTP 认证", self.auth_mode), ("HTTP 端口", self.http_port),
+                ("海康测温通道", self.thermal_channel), ("单次超时", self.timeout),
+                ("RTSP 端口", self.rtsp_port), ("RTSP 路径", self.rtsp_profile),
+                ("RTSP 码流", self.rtsp_stream), ("RTSP 额外重试", self.retries),
+                ("RTSP 重试间隔", self.delay),
+            ):
+                form.addRow(label, field)
+            layout.addWidget(scroll_page(self.fields), 1)
+            self.result = QLabel("请选择设备和驱动。")
+            self.result.setTextFormat(Qt.PlainText)
+            self.result.setWordWrap(True)
+            layout.addWidget(self.result)
+            buttons = FlowLayout()
+            self.run_button = QPushButton("开始真实抓图")
+            self.run_button.setAutoDefault(False)
+            self.close_button = QPushButton("关闭")
+            self.close_button.setAutoDefault(False)
+            self.run_button.clicked.connect(self._start_capture)
+            self.close_button.clicked.connect(self.reject)
+            self.driver.currentIndexChanged.connect(self._update_controls)
+            self.camera.currentIndexChanged.connect(self._update_controls)
+
+            buttons.addWidget(self.run_button)
+            buttons.addWidget(self.close_button)
+            layout.addLayout(buttons)
+            self._update_controls()
+            place_window(self, preferred=(600, 700))
+
+        def _update_controls(self) -> None:
+            driver = self.driver.currentData()
+            is_http = driver in ("hikvision_isapi", "dahua_http")
+            is_rtsp = driver == "rtsp_ffmpeg"
+            for field in (self.auth_mode, self.http_port):
+                field.setEnabled(is_http)
+            self.thermal_channel.setEnabled(driver == "hikvision_isapi")
+            for field in (self.rtsp_port, self.rtsp_profile, self.rtsp_stream, self.retries, self.delay):
+                field.setEnabled(is_rtsp)
+            self.run_button.setEnabled(self._pending is None and self.camera.currentData() is not None and driver in CAMERA_CAPTURE_DRIVERS)
+
+        def _start_capture(self) -> None:
+            if self._pending is not None:
+                return
+            camera_id, driver = self.camera.currentData(), self.driver.currentData()
+            if (type(camera_id) is not int or driver not in CAMERA_CAPTURE_DRIVERS
+                    or not local_capture_origin(self.controller.base_url)
+                    or not self.controller.is_admin_authenticated
+                    or self.controller.logged_in_role not in ("admin", "operator")):
+                self.result.setText("请选择设备与驱动，并使用本地运维员或管理员会话。")
+                return
+            if self.password.text() and not self.username.text():
+                self.result.setText("填写密码时必须提供相机账号。")
+                return
+            warning = "确认设备已获授权？本次可能产生抓图快照、测温记录或告警。"
+            if driver == "rtsp_ffmpeg":
+                warning += "\nRTSP 依赖本机 FFmpeg；设备凭据可能出现在本机子进程参数中。"
+            elif self.auth_mode.currentData() == "basic":
+                warning += "\nBasic HTTP 会在相机链路上使用未加密凭据，请仅在隔离网络内使用。"
+            if QMessageBox.question(self, "确认真实抓图", warning,
+                                    QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
+                return
+            options = {
+                "driver": driver, "username": self.username.text(), "password": self.password.text(),
+                "http_port": self.http_port.value(), "rtsp_port": self.rtsp_port.value(),
+                "timeout_sec": self.timeout.value(), "auth_mode": self.auth_mode.currentData(),
+                "rtsp_profile": self.rtsp_profile.currentData(), "rtsp_stream": self.rtsp_stream.currentData(),
+                "max_retries": self.retries.value() if driver == "rtsp_ffmpeg" else 0,
+                "retry_delay_sec": self.delay.value(), "thermal_channel": self.thermal_channel.value(),
+            }
+            # Capture immutable session credentials; never read or mutate GUI widgets in the worker.
+            session = OpsWorkbenchController(self.controller.base_url)
+            session.bearer_token = self.controller.bearer_token
+            messages = queue.Queue(maxsize=1)
+            self._pending = messages
+            self.password.clear()
+            self.fields.setEnabled(False)
+            self.run_button.setEnabled(False)
+            self.close_button.setEnabled(False)
+            self.result.setText("抓图进行中… 请等待结果，超时后先核实状态，不要重复提交。")
+            def run():
+                try:
+                    reply = session.run_ir_capture(camera_id, **options)
+                    summary = camera_capture_result_summary(reply, camera_id, driver)
+                except Exception:
+                    summary = "抓图请求结果未确认；请核实设备状态、日志与测温历史，不要立即重复提交。"
+                finally:
+                    options.clear()
+                    session.bearer_token = None
+                messages.put(summary)
+            try:
+                threading.Thread(target=run, daemon=True, name="camera-capture-once").start()
+            except RuntimeError:
+                options.clear()
+                session.bearer_token = None
+                self._pending = None
+                self.fields.setEnabled(True)
+                self.close_button.setEnabled(True)
+                self._update_controls()
+                self.result.setText("无法启动抓图任务，未提交请求。")
+                return
+            self._timer.start()
+
+        def _poll_result(self) -> None:
+            if self._pending is None:
+                return
+            try:
+                result = self._pending.get_nowait()
+            except queue.Empty:
+                return
+            self._timer.stop()
+            self._pending = None
+            self.result.setText(result)
+            self.fields.setEnabled(True)
+            self.close_button.setEnabled(True)
+            self._update_controls()
+
+        def reject(self) -> None:
+            if self._pending is None:
+                self.password.clear()
+                super().reject()
+
+        def closeEvent(self, event) -> None:
+            if self._pending is not None:
+                event.ignore()
+                return
+            self.password.clear()
+            super().closeEvent(event)
+
+
+    def open_real_capture_dialog(controller: OpsWorkbenchController, parent: QWidget) -> None:
+        if not local_capture_origin(controller.base_url):
+            QMessageBox.warning(parent, "真实抓图不可用", "相机凭据仅可提交到本机回环服务。")
+            return
+        if not controller.is_admin_authenticated:
+            if AdminLoginDialog(controller, parent).exec() != QDialog.Accepted:
+                return
+        if controller.logged_in_role not in ("admin", "operator"):
+            QMessageBox.warning(parent, "权限不足", "真实抓图需要运维员或管理员权限。")
+            return
+        try:
+            cameras = controller.list_cameras()
+        except Exception:
+            QMessageBox.warning(parent, "台账加载失败", "请检查本机服务与连接状态。")
+            return
+        dialog = CameraCaptureDialog(controller, cameras, parent)
+        dialog.exec()
+        dialog.deleteLater()
+
 
     class Top5InfraredHotspotCard(QWidget):
         """Tab 1: Top-5 红外测温热点告警卡片 + 一键导出监控配置"""
@@ -1401,11 +1881,13 @@ try:
 
         def _init_ui(self) -> None:
             layout = QVBoxLayout(self)
-            header_bar = QHBoxLayout()
+            header_bar = FlowLayout()
             title = QLabel("红外测温 Top-5 热点告警")
-            title.setStyleSheet("font-size: 15px; font-weight: bold;")
+            title_font = title.font()
+            title_font.setBold(True)
+            title.setFont(title_font)
             header_bar.addWidget(title)
-            header_bar.addStretch()
+
 
             btn_refresh = QPushButton("刷新热点")
             btn_refresh.clicked.connect(self.refresh_data)
@@ -1418,7 +1900,7 @@ try:
             self.table = QTableWidget(0, 5)
             self.table.setHorizontalHeaderLabels(["排名", "汇集屏柜", "摄像头名称", "最高温 (°C)", "超限差值"])
             self.table.setEditTriggers(QTableWidget.NoEditTriggers)
-            self.table.horizontalHeader().setStretchLastSection(True)
+            prepare_table(self.table)
             layout.addWidget(self.table)
 
         def refresh_data(self) -> None:
@@ -1454,7 +1936,7 @@ try:
                 QMessageBox.critical(self, "导出失败", str(exc))
 
     class CameraLedgerWidget(QWidget):
-        """Tab 2: 摄像头台账管理（汇集屏柜/通道号/状态筛选、单条新增/软删除、模板下载与 CSV 导入）"""
+        """Tab 2: 摄像头台账管理（汇集屏柜/通道号/状态筛选、单条新增/软删除、模板下载与 Excel/CSV 导入）"""
 
         def __init__(self, controller: OpsWorkbenchController, parent: Optional[QWidget] = None) -> None:
             super().__init__(parent)
@@ -1463,33 +1945,70 @@ try:
 
         def _init_ui(self) -> None:
             layout = QVBoxLayout(self)
-            bar = QHBoxLayout()
+            bar = FlowLayout()
             self.cabinet_input = QLineEdit()
             self.cabinet_input.setPlaceholderText("按汇集屏柜过滤 (如 A1)")
+            self.keyword_input = QLineEdit()
+            self.keyword_input.setPlaceholderText("名称 / IP / 通道 / 屏柜")
+            self.keyword_input.setMaxLength(128)
             self.status_combo = QComboBox()
             self.status_combo.addItems(["全部状态", "online", "offline"])
             btn_query = QPushButton("查询")
             btn_add = QPushButton("新增点位")
             btn_del = QPushButton("软删除选中")
+            self.batch_edit_button = QPushButton("批量编辑")
+            self.batch_undo_button = QPushButton("撤销最近批次")
+            self.batch_undo_button.setEnabled(False)
+            self._last_batch_id = None
             btn_tpl = QPushButton("导出模板(备注置尾)")
-            btn_imp = QPushButton("导入 CSV")
+            btn_imp = QPushButton("导入 Excel / CSV")
+            self.history_button = QPushButton("测温历史")
+            self.history_button.setEnabled(False)
+            self.history_button.clicked.connect(self._open_ir_history)
 
             btn_query.clicked.connect(self.refresh_table)
+            self.keyword_input.returnPressed.connect(self.refresh_table)
+            self.cabinet_input.returnPressed.connect(self.refresh_table)
             btn_add.clicked.connect(self._open_add_dialog)
             btn_del.clicked.connect(self._delete_selected)
+            self.batch_edit_button.clicked.connect(self._edit_batch)
+            self.batch_undo_button.clicked.connect(self._undo_batch)
             btn_tpl.clicked.connect(self._export_template)
-            btn_imp.clicked.connect(self._import_csv)
+            btn_imp.clicked.connect(self._import_ledger)
 
-            for w in (self.cabinet_input, self.status_combo, btn_query, btn_add, btn_del, btn_tpl, btn_imp):
+            for w in (self.cabinet_input, self.keyword_input, self.status_combo, btn_query, btn_add, btn_del, self.batch_edit_button, self.batch_undo_button, btn_tpl, btn_imp, self.history_button):
                 bar.addWidget(w)
             layout.addLayout(bar)
 
             self.table = QTableWidget(0, 7)
             self.table.setHorizontalHeaderLabels(["ID", "汇集屏柜", "通道号", "摄像头名称", "IP地址", "在线状态", "备注"])
             self.table.setSelectionBehavior(QTableWidget.SelectRows)
+            self.table.setSelectionMode(QTableWidget.ExtendedSelection)
+            self.table.itemSelectionChanged.connect(
+                lambda: self.history_button.setEnabled(len(self.table.selectionModel().selectedRows()) == 1)
+            )
             self.table.setEditTriggers(QTableWidget.NoEditTriggers)
-            self.table.horizontalHeader().setStretchLastSection(True)
+            prepare_table(self.table)
             layout.addWidget(self.table)
+            nav = FlowLayout()
+            self.page_size_combo = QComboBox()
+            self.page_size_combo.addItems(["50", "100", "200", "500"])
+            self.page_size_combo.setCurrentText("100")
+            self.prev_button = QPushButton("上一页")
+            self.next_button = QPushButton("下一页")
+            self.page_label = QLabel("尚未加载")
+            self.page_label.setToolTip("按当前台账实时查询；修改数据后可重新查询第一页。")
+            self._cursor_stack = [0]
+            self._next_after_id = None
+            self._applied_filters = (None, None, None, 100)
+            self.prev_button.setEnabled(False)
+            self.next_button.setEnabled(False)
+            for w in (QLabel("每页条数"), self.page_size_combo, self.prev_button, self.next_button, self.page_label):
+                nav.addWidget(w)
+            layout.addLayout(nav)
+            self.prev_button.clicked.connect(self._previous_page)
+            self.next_button.clicked.connect(self._next_page)
+            self.page_size_combo.currentIndexChanged.connect(self.refresh_table)
 
         def _ensure_admin(self) -> bool:
             if self.controller.is_admin_authenticated:
@@ -1501,24 +2020,45 @@ try:
             cabinet = self.cabinet_input.text().strip() or None
             status_val = self.status_combo.currentText()
             status = None if status_val == "全部状态" else status_val
+            filters = (cabinet, status, self.keyword_input.text().strip() or None,
+                       int(self.page_size_combo.currentText()))
+            self._load_page([0], filters)
+
+        def _previous_page(self) -> None:
+            if len(self._cursor_stack) > 1:
+                self._load_page(self._cursor_stack[:-1], self._applied_filters)
+
+        def _next_page(self) -> None:
+            if self._next_after_id is not None:
+                self._load_page([*self._cursor_stack, self._next_after_id], self._applied_filters)
+
+        def _load_page(self, cursor_stack, filters) -> None:
+            cabinet, status, keyword, limit = filters
             try:
-                rows = self.controller.list_cameras(cabinet=cabinet, status=status)
+                page = self.controller.list_cameras_page(cabinet, status, keyword, limit, cursor_stack[-1])
+                rows = page["items"]
             except Exception as exc:
                 QMessageBox.warning(self, "加载失败", str(exc))
                 return
-            self.table.setRowCount(len(rows))
-            for r, item in enumerate(rows):
-                vals = [
-                    str(item["id"]),
-                    item["cabinet"],
-                    item["channel_no"],
-                    item["camera_name"],
-                    item["ip_address"],
-                    item["status"],
-                    item.get("remark", ""),
-                ]
-                for c, text in enumerate(vals):
-                    self.table.setItem(r, c, QTableWidgetItem(text))
+            self.table.setUpdatesEnabled(False)
+            try:
+                self.table.clearSelection()
+                self.table.setCurrentCell(-1, -1)
+                self.table.setRowCount(0)
+                self.table.setRowCount(len(rows))
+                for r, item in enumerate(rows):
+                    vals = [item["id"], item["cabinet"], item["channel_no"],
+                            item["camera_name"], item["ip_address"], item["status"], item.get("remark", "")]
+                    for c, value in enumerate(vals):
+                        self.table.setItem(r, c, QTableWidgetItem(str(value) if value is not None else ""))
+            finally:
+                self.table.setUpdatesEnabled(True)
+            self._cursor_stack = cursor_stack
+            self._applied_filters = filters
+            self._next_after_id = page["next_after_id"]
+            self.prev_button.setEnabled(len(cursor_stack) > 1)
+            self.next_button.setEnabled(page["has_more"])
+            self.page_label.setText(f"第 {len(cursor_stack)} 页 · 本页 {len(rows)} 条 · 共 {page['total']} 条")
 
         def _open_add_dialog(self) -> None:
             if not self._ensure_admin():
@@ -1553,43 +2093,186 @@ try:
                 else:
                     QMessageBox.warning(self, "新增失败", json.dumps(res, ensure_ascii=False))
 
-        def _delete_selected(self) -> None:
-            row = self.table.currentRow()
-            if row < 0:
-                QMessageBox.information(self, "提示", "请先选中一条台账记录。")
+        def _selected_camera_ids(self) -> List[int]:
+            return sorted(int(self.table.item(index.row(), 0).text())
+                          for index in self.table.selectionModel().selectedRows(0))
+
+        def _open_ir_history(self) -> None:
+            ids = self._selected_camera_ids()
+            if len(ids) == 1:
+                dialog = CameraIrHistoryDialog(self.controller.fetch_camera_ir_history, ids[0], self)
+                try:
+                    dialog.exec()
+                finally:
+                    dialog.deleteLater()
+
+        def _edit_batch(self) -> None:
+            ids = self._selected_camera_ids()
+            if not 1 <= len(ids) <= 50:
+                QMessageBox.information(self, "批量编辑", "请在当前页选中 1–50 条记录（Ctrl / Shift 多选）。")
                 return
             if not self._ensure_admin():
                 return
-            cid = int(self.table.item(row, 0).text())
-            res = self.controller.delete_camera(cid)
+            dlg = QDialog(self)
+            dlg.setWindowTitle(f"批量编辑 · {len(ids)} 条记录")
+            form = QFormLayout(dlg)
+            status = QComboBox()
+            status.addItems(["不修改", "online", "offline"])
+            remark_mode = QComboBox()
+            remark_mode.addItems(["不修改", "替换备注（可清空）"])
+            remark = QLineEdit()
+            remark.setMaxLength(500)
+            remark.setEnabled(False)
+            remark_mode.currentIndexChanged.connect(lambda index: remark.setEnabled(index == 1))
+            form.addRow("状态", status)
+            form.addRow("备注操作", remark_mode)
+            form.addRow("新备注", remark)
+            form.addRow(QLabel("仅修改选中的本页记录，其他字段保持原样。"))
+            buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+            buttons.accepted.connect(dlg.accept)
+            buttons.rejected.connect(dlg.reject)
+            form.addRow(buttons)
+            place_window(dlg, preferred=(470, 280))
+            if dlg.exec() != QDialog.Accepted:
+                return
+            changes = {}
+            if status.currentIndex() != 0:
+                changes["status"] = status.currentText()
+            if remark_mode.currentIndex() == 1:
+                changes["remark"] = remark.text()
+            if not changes:
+                QMessageBox.information(self, "批量编辑", "未选择要修改的字段。")
+                return
+            try:
+                preview = self.controller.camera_batch_preview(ids, changes)
+                if preview.get("http_status") != 200 or preview.get("ok") is not True:
+                    raise RuntimeError(preview.get("code", "预览失败"))
+                if not preview.get("changed"):
+                    QMessageBox.information(self, "批量编辑", "所选记录无需变更。")
+                    return
+                confirm = QMessageBox(self)
+                confirm.setWindowTitle("确认批量编辑")
+                confirm.setTextFormat(Qt.PlainText)
+                confirm.setText(f"选中 {len(ids)} 条记录，实际修改 {preview['changed']} 条。是否提交？")
+                confirm.setDetailedText("\n".join(
+                    f"ID {item['id']} · {item['camera_name']}\n"
+                    f"  原值: {json.dumps(item['before'], ensure_ascii=False)}\n"
+                    f"  新值: {json.dumps(item['after'], ensure_ascii=False)}" for item in preview["items"]))
+                confirm.setStandardButtons(QMessageBox.Yes | QMessageBox.No)
+                confirm.setDefaultButton(QMessageBox.No)
+                if confirm.exec() != QMessageBox.Yes:
+                    return
+                result = self.controller.camera_batch_commit(ids, changes, preview["preview_token"])
+                if result.get("http_status") != 200 or result.get("ok") is not True:
+                    raise RuntimeError(result.get("code", "提交失败"))
+                self._last_batch_id = result["batch_id"]
+                self.batch_undo_button.setEnabled(True)
+            except Exception as exc:
+                QMessageBox.warning(self, "批量编辑未确认成功", f"{exc}\n请重新查询台账确认实际状态后再操作。")
+                return
+            self.refresh_table()
+            QMessageBox.information(self, "批量编辑完成", f"已修改 {result['changed']} 条记录。")
+
+        def _undo_batch(self) -> None:
+            if not self._last_batch_id or not self._ensure_admin():
+                return
+            if QMessageBox.question(self, "撤销批量编辑", "恢复最近一次批量编辑之前的状态和备注？若有后续修改，整批拒绝撤销。",
+                                    QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
+                return
+            try:
+                result = self.controller.camera_batch_undo(self._last_batch_id)
+                if result.get("http_status") != 200 or result.get("ok") is not True:
+                    raise RuntimeError(result.get("code", "撤销失败"))
+            except Exception as exc:
+                QMessageBox.warning(self, "撤销未确认成功", f"{exc}\n请重新查询台账确认实际状态。")
+                return
+            self._last_batch_id = None
+            self.batch_undo_button.setEnabled(False)
+            self.refresh_table()
+            QMessageBox.information(self, "撤销完成", f"已恢复 {result['changed']} 条记录。")
+
+        def _delete_selected(self) -> None:
+            ids = self._selected_camera_ids()
+            if len(ids) != 1:
+                QMessageBox.information(self, "提示", "软删除仅允许选中一条台账记录。")
+                return
+            if not self._ensure_admin():
+                return
+            if QMessageBox.question(self, "确认软删除", f"软删除 ID {ids[0]} 的记录？",
+                                    QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
+                return
+            res = self.controller.delete_camera(ids[0])
             if res.get("http_status") == 200:
                 self.refresh_table()
             else:
                 QMessageBox.warning(self, "删除失败", json.dumps(res, ensure_ascii=False))
 
         def _export_template(self) -> None:
-            path, _ = QFileDialog.getSaveFileName(self, "保存台账模板", "camera_ledger_template.csv", "CSV (*.csv)")
+            path, selected = QFileDialog.getSaveFileName(
+                self, "保存台账模板", "camera_ledger_template.xlsx", LEDGER_FILE_FILTER)
             if not path:
                 return
             try:
+                path = save_path_with_suffix(path, selected)
                 self.controller.download_ledger_template(path, custom_fields=["安装高度", "供电方式"])
-                QMessageBox.information(self, "导出成功", f"标准模板（固定备注置尾）已保存至:\n{path}")
+                QMessageBox.information(self, "导出成功", f"台账模板已保存。\n{path}")
             except Exception as exc:
                 QMessageBox.critical(self, "导出失败", str(exc))
 
-        def _import_csv(self) -> None:
+        def _import_ledger(self) -> None:
             if not self._ensure_admin():
                 return
-            path, _ = QFileDialog.getOpenFileName(self, "选择待导入台账 CSV", "", "CSV (*.csv)")
+            path, _ = QFileDialog.getOpenFileName(self, "选择待导入台账", "", LEDGER_FILE_FILTER)
             if not path:
                 return
-            prev = self.controller.import_ledger_csv(path, commit=False)
-            if not prev.get("valid"):
-                QMessageBox.warning(self, "预校验未通过", json.dumps(prev.get("issues", []), ensure_ascii=False, indent=2))
+            try:
+                raw = load_ledger_file(path)
+                preview = self.controller.submit_ledger_import(raw)
+            except Exception as exc:
+                QMessageBox.warning(self, "预检失败", str(exc))
                 return
-            res = self.controller.import_ledger_csv(path, commit=True)
-            QMessageBox.information(self, "导入完成", f"成功写入 {res.get('inserted', 0)} 条台账记录。")
+            if preview.get("http_status") != 200 or preview.get("valid") is not True:
+                self._show_import_failure("预检未通过", preview)
+                return
+
+            confirm = QMessageBox(self)
+            confirm.setWindowTitle("确认导入台账")
+            confirm.setTextFormat(Qt.PlainText)
+            confirm.setText(f"预检通过，共 {preview['total_rows']} 条。确认新增这些记录？")
+            confirm.setDetailedText("\n".join(
+                f"第 {row['row_number']} 行  {row['cabinet']} / {row['channel_no']}  "
+                f"{row['camera_name']}  {row['ip_address']}"[:400]
+                for row in preview["preview_sample"]))
+            confirm.setStandardButtons(QMessageBox.Yes | QMessageBox.No)
+            confirm.setDefaultButton(QMessageBox.No)
+            if confirm.exec() != QMessageBox.Yes:
+                return
+            try:
+                result = self.controller.submit_ledger_import(raw, commit=True)
+            except Exception:
+                QMessageBox.warning(self, "导入结果待核对", "服务端响应中断，请刷新台账核对后再操作。")
+                return
+            if result.get("http_status") != 200 or result.get("committed") is not True:
+                self._show_import_failure("提交未完成", result)
+                return
             self.refresh_table()
+            QMessageBox.information(self, "导入完成", f"已新增 {result['inserted']} 条台账记录。")
+
+        def _show_import_failure(self, title: str, result: Dict[str, Any]) -> None:
+            issues = result.get("issues", [])
+            message = QMessageBox(self)
+            message.setIcon(QMessageBox.Warning)
+            message.setWindowTitle(title)
+            message.setTextFormat(Qt.PlainText)
+            if issues:
+                message.setText(f"共发现 {len(issues)} 项问题，请查看详情并修改源文件。")
+                lines = [issue["message"][:500] for issue in issues[:100]]
+                if len(issues) > 100:
+                    lines.append("当前展示前 100 项。")
+                message.setDetailedText("\n".join(lines))
+            else:
+                message.setText(f"服务端返回 HTTP {result['http_status']}，请检查登录状态和文件大小。")
+            message.exec()
 
     class OpsKnowledgeBaseWidget(QWidget):
         """Tab 3: 运维问题与解决方案知识库管理"""
@@ -1601,7 +2284,7 @@ try:
 
         def _init_ui(self) -> None:
             layout = QVBoxLayout(self)
-            bar = QHBoxLayout()
+            bar = FlowLayout()
             self.search_input = QLineEdit()
             self.search_input.setPlaceholderText("搜索故障现象或处置步骤（如 抓图 / 离线 / readyz）")
             btn_search = QPushButton("检索")
@@ -1618,7 +2301,7 @@ try:
             self.table.setHorizontalHeaderLabels(["ID", "分类", "故障现象", "排障解决方案"])
             self.table.setSelectionBehavior(QTableWidget.SelectRows)
             self.table.setEditTriggers(QTableWidget.NoEditTriggers)
-            self.table.horizontalHeader().setStretchLastSection(True)
+            prepare_table(self.table)
             layout.addWidget(self.table)
 
         def refresh_table(self) -> None:
@@ -1678,17 +2361,14 @@ try:
 
         def _init_ui(self) -> None:
             layout = QVBoxLayout(self)
-            bar = QHBoxLayout()
+            bar = FlowLayout()
             self.lbl_fed_summary = QLabel("多节点聚合: 未刷新")
             btn_refresh = QPushButton("刷新实时告警与多节点汇总")
-            btn_capture = QPushButton("触发主变1号抓图自检")
-            btn_sched.clicked.connect(self._toggle_scheduler)
-            btn_audit_csv.clicked.connect(self._export_audit_csv)
-            btn_cleanup.clicked.connect(self._preview_cleanup)
+            btn_capture = QPushButton("模拟主变1号抓图自检")
             btn_refresh.clicked.connect(self.refresh_all)
             btn_capture.clicked.connect(self._trigger_capture)
             bar.addWidget(self.lbl_fed_summary)
-            bar.addStretch()
+
             bar.addWidget(btn_capture)
             bar.addWidget(btn_refresh)
             layout.addLayout(bar)
@@ -1696,7 +2376,7 @@ try:
             self.alert_table = QTableWidget(0, 5)
             self.alert_table.setHorizontalHeaderLabels(["事件ID", "级别", "类型", "来源", "详情"])
             self.alert_table.setEditTriggers(QTableWidget.NoEditTriggers)
-            self.alert_table.horizontalHeader().setStretchLastSection(True)
+            prepare_table(self.alert_table)
             layout.addWidget(self.alert_table)
 
         def refresh_all(self) -> None:
@@ -1721,6 +2401,91 @@ try:
             res = self.controller.run_ir_capture(1, driver="simulated", simulate_mode="normal")
             QMessageBox.information(self, "抓图结果", json.dumps(res.get("capture", res), ensure_ascii=False, indent=2))
 
+    class SchedulerAndReportControls(QWidget):
+        """Shared P413 controls for the patrol and on-call tabs."""
+
+        def __init__(self, controller: OpsWorkbenchController, parent: Optional[QWidget] = None) -> None:
+            super().__init__(parent)
+            self.controller = controller
+            layout = FlowLayout(self)
+            layout.setContentsMargins(0, 0, 0, 0)
+            self.status = QLabel("调度器状态：待刷新")
+            self.profile = QComboBox()
+            self.profile.setObjectName("schedulerProfileMode")
+            self.profile.addItem("选择运行模式", "")
+            for key, label in SCHEDULER_MODES.items():
+                self.profile.addItem(label, key)
+            btn_refresh = QPushButton("刷新调度状态")
+            btn_apply = QPushButton("预检并切换模式")
+            btn_weekly = QPushButton("导出周报 MD")
+            btn_monthly = QPushButton("导出月报 MD")
+            btn_refresh.clicked.connect(self.refresh_status)
+            btn_apply.clicked.connect(self._preview_and_apply)
+            btn_weekly.clicked.connect(lambda: self._export("weekly"))
+            btn_monthly.clicked.connect(lambda: self._export("monthly"))
+            for widget in (self.status, btn_refresh, self.profile, btn_apply, btn_weekly, btn_monthly):
+                layout.addWidget(widget)
+
+        def refresh_status(self) -> None:
+            try:
+                state = self.controller.get_system_schedulers_overview()
+                count = scheduler_status_count(state.get("schedulers"))
+                if state.get("ok") is not True or state.get("total_schedulers") != 5 or state.get("running_count") != count:
+                    raise ValueError("状态不一致")
+                self.status.setText(f"调度器：{count}/5 运行中")
+            except Exception:
+                self.status.setText("调度器状态不可用")
+
+        def _preview_and_apply(self) -> None:
+            profile = self.profile.currentData()
+            if profile not in SCHEDULER_MODES:
+                QMessageBox.information(self, "选择模式", "请先选择运行模式。")
+                return
+            if not self.controller.is_admin_authenticated:
+                if AdminLoginDialog(self.controller, self).exec() != QDialog.Accepted:
+                    return
+            if self.controller.logged_in_role not in ("operator", "admin"):
+                QMessageBox.warning(self, "权限不足", "切换模式需要运维员或管理员权限。")
+                return
+            try:
+                preview_data = self.controller.apply_scheduler_profile(profile, dry_run=True)
+                preview = scheduler_profile_preview(preview_data, profile)
+            except Exception:
+                QMessageBox.warning(self, "预检失败", "无法获取完整预检结果，未提交切换。")
+                return
+            if QMessageBox.question(self, "确认调度器模式切换", preview,
+                                    QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
+                return
+            try:
+                result = self.controller.apply_scheduler_profile(profile, dry_run=False)
+                count = scheduler_status_count(result.get("schedulers"))
+                if (result.get("http_status") != 200 or result.get("ok") is not True
+                        or result.get("profile") != profile or result.get("dry_run") is not False
+                        or result.get("running_count") != count):
+                    raise ValueError("回执无效")
+                applied = result.get("schedulers")
+                # The confirmed preview is the target; do not silently confirm a changed mode.
+                for key, target in preview_data["applied"].items():
+                    if (applied[key]["running"] is not target["running"]
+                            or applied[key]["interval_sec"] != target["interval_sec"]):
+                        raise ValueError("部分调度器未达到预检目标")
+                QMessageBox.information(self, "已切换", f"{SCHEDULER_MODES[profile]}：{count}/5 运行中")
+            except Exception:
+                QMessageBox.warning(self, "请核实调度状态", "切换请求结果未确认，可能已部分生效。请刷新状态，不要直接重复提交。")
+            finally:
+                self.refresh_status()
+
+        def _export(self, period: str) -> None:
+            label = "周报" if period == "weekly" else "月报"
+            path, _ = QFileDialog.getSaveFileName(self, f"导出{label} Markdown", f"ops_{period}.md", "Markdown (*.md)")
+            if not path:
+                return
+            try:
+                self.controller.export_periodic_ops_markdown(period, path)
+                QMessageBox.information(self, "导出完成", f"{label}已保存（含当前状态快照，请妥善保管）。")
+            except Exception:
+                QMessageBox.warning(self, "导出失败", "未能保存报告，请检查连接及文件权限。")
+
     class PatrolAndTicketsWidget(QWidget):
         """Tab 6: 定时巡检日报生成 + Alertmanager 告警工单闭环确认/解决"""
 
@@ -1732,7 +2497,7 @@ try:
 
         def _init_ui(self) -> None:
             layout = QVBoxLayout(self)
-            bar = QHBoxLayout()
+            bar = FlowLayout()
             self.lbl_patrol = QLabel("巡检日报: 尚未触发")
             btn_run = QPushButton("立即执行全量巡检")
             btn_exp_html = QPushButton("导出最新 HTML 日报")
@@ -1753,16 +2518,18 @@ try:
             btn_refresh.clicked.connect(self.refresh_all)
 
             bar.addWidget(self.lbl_patrol)
-            bar.addStretch()
+
             for w in (btn_run, btn_sched, btn_exp_html, btn_ack, btn_resolve, btn_cleanup, btn_audit_csv, btn_refresh):
                 bar.addWidget(w)
             layout.addLayout(bar)
+            self.scheduler_controls = SchedulerAndReportControls(self.controller, self)
+            layout.addWidget(self.scheduler_controls)
 
             self.ticket_table = QTableWidget(0, 6)
             self.ticket_table.setHorizontalHeaderLabels(["工单ID", "状态", "级别", "告警名称", "屏柜/点位", "摘要与确认备注"])
             self.ticket_table.setSelectionBehavior(QTableWidget.SelectRows)
             self.ticket_table.setEditTriggers(QTableWidget.NoEditTriggers)
-            self.ticket_table.horizontalHeader().setStretchLastSection(True)
+            prepare_table(self.ticket_table)
             layout.addWidget(self.ticket_table)
 
         def _ensure_admin(self) -> bool:
@@ -1771,6 +2538,7 @@ try:
             return AdminLoginDialog(self.controller, self).exec() == QDialog.Accepted
 
         def refresh_all(self) -> None:
+            self.scheduler_controls.refresh_status()
             try:
                 runs = self.controller.list_patrol_runs(5).get("items", [])
                 if runs:
@@ -1864,13 +2632,13 @@ try:
         def _init_ui(self) -> None:
             layout = QVBoxLayout(self)
 
-            bar1 = QHBoxLayout()
+            bar1 = FlowLayout()
             self.lbl_status = QLabel("自动桥接 & 自动热备: 加载中...")
             btn_toggle_bridge = QPushButton("启停告警自动外发")
             btn_retry = QPushButton("重放失败队列")
             btn_run_bak = QPushButton("立即自动热备一次")
             btn_exp_cab = QPushButton("导出屏柜汇总报表(CSV)")
-            btn_exp_cam = QPushButton("导出全量台账(CSV)")
+            btn_exp_cam = QPushButton("导出全量台账")
             btn_refresh = QPushButton("刷新")
 
             btn_toggle_bridge.clicked.connect(self._toggle_bridge)
@@ -1881,7 +2649,7 @@ try:
             btn_refresh.clicked.connect(self.refresh_all)
 
             bar1.addWidget(self.lbl_status)
-            bar1.addStretch()
+
             for w in (btn_toggle_bridge, btn_retry, btn_run_bak, btn_exp_cab, btn_exp_cam, btn_refresh):
                 bar1.addWidget(w)
             layout.addLayout(bar1)
@@ -1889,7 +2657,7 @@ try:
             self.ch_table = QTableWidget(0, 6)
             self.ch_table.setHorizontalHeaderLabels(["通道ID", "名称", "类型", "限流(/min)", "最低级别", "状态"])
             self.ch_table.setEditTriggers(QTableWidget.NoEditTriggers)
-            self.ch_table.horizontalHeader().setStretchLastSection(True)
+            prepare_table(self.ch_table)
             layout.addWidget(self.ch_table)
 
         def _ensure_admin(self) -> bool:
@@ -1951,10 +2719,15 @@ try:
                 QMessageBox.information(self, "导出成功", f"已保存至: {out}")
 
         def _export_cameras_csv(self) -> None:
-            out, _ = QFileDialog.getSaveFileName(self, "导出全量摄像头台账", "camera_ledger_export.csv", "CSV (*.csv)")
+            out, selected = QFileDialog.getSaveFileName(
+                self, "导出全量摄像头台账", "camera_ledger_export.xlsx", LEDGER_FILE_FILTER)
             if out:
-                self.controller.export_cameras_csv(out)
-                QMessageBox.information(self, "导出成功", f"已保存至(备注置尾): {out}")
+                try:
+                    out = save_path_with_suffix(out, selected)
+                    self.controller.export_cameras_csv(out)
+                    QMessageBox.information(self, "导出成功", f"台账已保存。\n{out}")
+                except Exception as exc:
+                    QMessageBox.warning(self, "导出失败", str(exc))
 
     class ShiftHandoverWidget(QWidget):
         """Tab 8: 值班员交接班日志、未闭环事项自动继承与联邦周期同步"""
@@ -1966,7 +2739,7 @@ try:
 
         def _init_ui(self) -> None:
             layout = QVBoxLayout(self)
-            bar = QHBoxLayout()
+            bar = FlowLayout()
             self.lbl_info = QLabel("交接班与联邦同步: 加载中...")
             btn_create = QPushButton("创建交接班(继承未闭环)")
             btn_ack = QPushButton("接班确认选中")
@@ -1981,7 +2754,7 @@ try:
             btn_refresh.clicked.connect(self.refresh_all)
 
             bar.addWidget(self.lbl_info)
-            bar.addStretch()
+
             for w in (btn_create, btn_ack, btn_sync, btn_chunk, btn_refresh):
                 bar.addWidget(w)
             layout.addLayout(bar)
@@ -1990,7 +2763,7 @@ try:
             self.table.setHorizontalHeaderLabels(["ID", "班次", "交班人", "接班人", "状态", "继承(工单/检修/告警)"])
             self.table.setSelectionBehavior(QTableWidget.SelectRows)
             self.table.setEditTriggers(QTableWidget.NoEditTriggers)
-            self.table.horizontalHeader().setStretchLastSection(True)
+            prepare_table(self.table)
             layout.addWidget(self.table)
 
         def _ensure_auth(self) -> bool:
@@ -2056,7 +2829,7 @@ try:
 
         def _init_ui(self) -> None:
             layout = QVBoxLayout(self)
-            bar = QHBoxLayout()
+            bar = FlowLayout()
             self.lbl_summary = QLabel("合规总览: 加载中...")
             btn_add = QPushButton("新增/更新规则")
             btn_del = QPushButton("删除选中规则")
@@ -2071,7 +2844,7 @@ try:
             btn_refresh.clicked.connect(self.refresh_all)
 
             bar.addWidget(self.lbl_summary)
-            bar.addStretch()
+
             for w in (btn_add, btn_del, btn_dry, btn_apply, btn_refresh):
                 bar.addWidget(w)
             layout.addLayout(bar)
@@ -2080,7 +2853,7 @@ try:
             self.table.setHorizontalHeaderLabels(["ID", "字段名", "类型", "正则/枚举值", "级别", "启用"])
             self.table.setSelectionBehavior(QTableWidget.SelectRows)
             self.table.setEditTriggers(QTableWidget.NoEditTriggers)
-            self.table.horizontalHeader().setStretchLastSection(True)
+            prepare_table(self.table)
             layout.addWidget(self.table)
 
         def _ensure_auth(self) -> bool:
@@ -2145,7 +2918,7 @@ try:
 
         def _init_ui(self) -> None:
             layout = QVBoxLayout(self)
-            bar = QHBoxLayout()
+            bar = FlowLayout()
             self.lbl_summary = QLabel("当班与固件合规: 加载中...")
             btn_preview = QPushButton("预览当班路由")
             btn_tickets = QPushButton("固件漂移一键建单")
@@ -2160,16 +2933,18 @@ try:
             btn_refresh.clicked.connect(self.refresh_all)
 
             bar.addWidget(self.lbl_summary)
-            bar.addStretch()
+
             for w in (btn_preview, btn_tickets, btn_sched, btn_plan, btn_refresh):
                 bar.addWidget(w)
             layout.addLayout(bar)
+            self.scheduler_controls = SchedulerAndReportControls(self.controller, self)
+            layout.addWidget(self.scheduler_controls)
 
             self.table = QTableWidget(0, 6)
             self.table.setHorizontalHeaderLabels(["ID", "班次名称", "值班人", "绑定外发通道", "起止时段", "启用"])
             self.table.setSelectionBehavior(QTableWidget.SelectRows)
             self.table.setEditTriggers(QTableWidget.NoEditTriggers)
-            self.table.horizontalHeader().setStretchLastSection(True)
+            prepare_table(self.table)
             layout.addWidget(self.table)
 
         def _ensure_auth(self) -> bool:
@@ -2178,6 +2953,7 @@ try:
             return AdminLoginDialog(self.controller, self).exec() == QDialog.Accepted
 
         def refresh_all(self) -> None:
+            self.scheduler_controls.refresh_status()
             try:
                 summary = self.controller.get_oncall_summary()
                 roster = self.controller.list_oncall_shifts()
@@ -2239,6 +3015,9 @@ try:
 
 except ImportError:
     AdminLoginDialog = None
+    CameraCaptureDialog = None
+    open_real_capture_dialog = None
+    SchedulerAndReportControls = None
     Top5InfraredHotspotCard = None
     CameraLedgerWidget = None
     OpsKnowledgeBaseWidget = None

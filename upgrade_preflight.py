@@ -9,6 +9,7 @@ import tempfile
 import time
 from typing import Any, Dict, List
 
+from app_version import APP_VERSION
 from governance_catalog import validate_catalog
 from schema_migrator import MIGRATIONS
 
@@ -17,7 +18,7 @@ def inspect_runtime_config(server: Any) -> Dict[str, Any]:
     """SYS-01: 返回脱敏后的当前运行时配置快照（绝不暴露密码哈希或管理员 Token）。"""
     host, port = server.server_address
     return {
-        "server_version": "5.7.0",
+        "server_version": APP_VERSION,
         "python_version": platform.python_version(),
         "platform": platform.platform(),
         "bind_host": host,
@@ -86,7 +87,7 @@ def build_system_overview(server: Any) -> Dict[str, Any]:
     ir_alerts = server.repo.query_top_hotspots(limit=50, alerts_only=True)
     firing = server.repo.list_alert_tickets(status="firing", limit=200)
     return {
-        "version": "5.7.0",
+        "version": APP_VERSION,
         "uptime_sec": round(time.time() - server.started_at, 2),
         "tls_enabled": bool(getattr(server, "tls_enabled", False)),
         "endpoints_total": validate_catalog()["total"],

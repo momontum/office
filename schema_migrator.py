@@ -2,9 +2,12 @@
 from __future__ import annotations
 
 import os
-import shutil
 import sqlite3
 import time
+import uuid
+from pathlib import Path
+
+from local_recovery import snapshot_sqlite
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 
@@ -619,6 +622,21 @@ def _m024_runbook_auto_triggers_v5_6(conn: sqlite3.Connection) -> None:
     )
 
 
+def _m025_camera_pagination_indexes(conn: sqlite3.Connection) -> None:
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_camera_active_id ON camera_ledger(id) WHERE deleted_at IS NULL")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_camera_active_status_id ON camera_ledger(status, id) WHERE deleted_at IS NULL")
+
+
+def _m026_ir_monitoring_indexes(conn: sqlite3.Connection) -> None:
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_ir_hotspots_temperature ON ir_hotspots(max_temp_c DESC)")
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_ir_hotspots_alert_temperature "
+        "ON ir_hotspots(max_temp_c DESC) WHERE max_temp_c >= threshold_c"
+    )
+    # SQLite appends the rowid to each index, preserving sample ID order within each camera.
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_ir_hotspots_camera_order ON ir_hotspots(camera_name)")
+
+
 MIGRATIONS: Tuple[Tuple[int, str, MigrationFn], ...] = (
     (1, "001_core_tables_v4_2_compat", _m001_core_tables),
     (2, "002_camera_custom_attrs_json", _m002_custom_attrs_column),
@@ -644,6 +662,8 @@ MIGRATIONS: Tuple[Tuple[int, str, MigrationFn], ...] = (
     (22, "022_oncall_and_firmware_v5_1", _m022_oncall_and_firmware_v5_1),
     (23, "023_report_archives_and_camera_tags_v5_4", _m023_report_archives_and_camera_tags_v5_4),
     (24, "024_runbook_auto_triggers_v5_6", _m024_runbook_auto_triggers_v5_6),
+    (25, "025_camera_pagination_indexes", _m025_camera_pagination_indexes),
+    (26, "026_ir_monitoring_indexes", _m026_ir_monitoring_indexes),
 )
 
 
@@ -654,6 +674,7 @@ def apply_migrations(
     backup_before_upgrade: bool = True,
 ) -> Dict[str, Any]:
     """幂等执行全部未应用迁移；若存在旧版磁盘库且有待执行迁移，先生成 .pre_migrate.bak 备份。"""
+    had_tables = bool(conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").fetchone())
     conn.execute("PRAGMA journal_mode=WAL;")
     conn.execute(
         """
@@ -671,20 +692,26 @@ def apply_migrations(
 
     backup_file: Optional[str] = None
     if pending and backup_before_upgrade and db_path and db_path != ":memory:" and os.path.exists(db_path):
-        if os.path.getsize(db_path) > 0:
+        if had_tables:
             ts_tag = time.strftime("%Y%m%d_%H%M%S", time.gmtime())
-            backup_file = f"{db_path}.pre_migrate_{ts_tag}.bak"
-            shutil.copy2(db_path, backup_file)
+            backup_file = f"{db_path}.pre_migrate_{ts_tag}_{uuid.uuid4().hex[:8]}.bak"
+            snapshot_sqlite(conn, Path(backup_file), require_office=False)
 
     newly_applied: List[int] = []
     now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     for version, name, fn in pending:
-        fn(conn)
-        conn.execute(
-            "INSERT INTO schema_migrations(version, name, applied_at) VALUES (?,?,?)",
-            (version, name, now),
-        )
-        conn.commit()
+        # SQLite does not implicitly start a transaction for DDL. Commit each
+        # step and its version together, or roll the whole step back on failure.
+        with conn:
+            conn.execute("BEGIN IMMEDIATE")
+            if conn.execute("SELECT 1 FROM schema_migrations WHERE version=?", (version,)).fetchone():
+                # A concurrent process may have upgraded while we backed up.
+                continue
+            fn(conn)
+            conn.execute(
+                "INSERT INTO schema_migrations(version, name, applied_at) VALUES (?,?,?)",
+                (version, name, now),
+            )
         newly_applied.append(version)
 
     current_version = max(

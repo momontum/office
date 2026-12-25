@@ -12,7 +12,7 @@
 .env
 .env.*
 /backups/
-/snapshots/
+snapshots/
 /smoke_gate_report.json
 
 # Python and Windows build output

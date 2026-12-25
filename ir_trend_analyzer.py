@@ -3,6 +3,9 @@ from __future__ import annotations
 
 import sqlite3
 import time
+from contextlib import closing
+from itertools import groupby, islice
+from operator import itemgetter
 from typing import Any, Dict, List, Optional
 
 
@@ -13,66 +16,62 @@ def analyze_ir_temperature_trends(
     limit_cameras: int = 50,
 ) -> Dict[str, Any]:
     """按摄像头聚合历史红外测温采样，计算起止温升幅度、最大单步跳变、距阈值余量与趋势风险评级。"""
-    rows = conn.execute(
-        "SELECT id, camera_name, cabinet, max_temp_c, threshold_c, sampled_at "
-        "FROM ir_hotspots ORDER BY camera_name ASC, id ASC"
-    ).fetchall()
-
-    grouped: Dict[str, List[Dict[str, Any]]] = {}
-    for r in rows:
-        item = dict(r)
-        grouped.setdefault(str(item["camera_name"]), []).append(item)
-
     trends: List[Dict[str, Any]] = []
     anomalies: List[Dict[str, Any]] = []
 
-    for cam_name, pts in list(grouped.items())[: max(1, int(limit_cameras))]:
-        temps = [float(p["max_temp_c"]) for p in pts]
-        first_t = temps[0]
-        latest_t = temps[-1]
-        threshold = float(pts[-1]["threshold_c"])
-        total_delta = round(latest_t - first_t, 2)
-        max_step = 0.0
-        for i in range(1, len(temps)):
-            step = temps[i] - temps[i - 1]
-            if step > max_step:
-                max_step = step
-        max_step = round(max_step, 2)
-        headroom = round(threshold - latest_t, 2)
+    with closing(conn.execute(
+        "SELECT camera_name, cabinet, max_temp_c, threshold_c, sampled_at "
+        "FROM ir_hotspots ORDER BY camera_name ASC, id ASC"
+    )) as rows:
+        cameras = groupby(rows, key=itemgetter("camera_name"))
+        for cam_name, samples in islice(cameras, max(1, int(limit_cameras))):
+            last = next(samples)
+            first_t = latest_t = float(last["max_temp_c"])
+            max_step = 0.0
+            sample_count = 1
+            for last in samples:
+                temperature = float(last["max_temp_c"])
+                max_step = max(max_step, temperature - latest_t)
+                latest_t = temperature
+                sample_count += 1
+            threshold = float(last["threshold_c"])
+            total_delta = round(latest_t - first_t, 2)
+            max_step = round(max_step, 2)
+            headroom = round(threshold - latest_t, 2)
 
-        if latest_t >= threshold:
-            risk = "critical"
-            direction = "over_threshold"
-        elif total_delta >= rapid_rise_delta_c or max_step >= rapid_rise_delta_c:
-            risk = "warning"
-            direction = "rapid_rise"
-        elif total_delta > 0.5:
-            risk = "watch"
-            direction = "rising"
-        elif total_delta < -0.5:
-            risk = "normal"
-            direction = "cooling"
-        else:
-            risk = "normal"
-            direction = "stable"
+            if latest_t >= threshold:
+                risk = "critical"
+                direction = "over_threshold"
+            elif total_delta >= rapid_rise_delta_c or max_step >= rapid_rise_delta_c:
+                risk = "warning"
+                direction = "rapid_rise"
+            elif total_delta > 0.5:
+                risk = "watch"
+                direction = "rising"
+            elif total_delta < -0.5:
+                risk = "normal"
+                direction = "cooling"
+            else:
+                risk = "normal"
+                direction = "stable"
 
-        rec = {
-            "camera_name": cam_name,
-            "cabinet": pts[-1]["cabinet"],
-            "sample_count": len(pts),
-            "first_temp_c": round(first_t, 2),
-            "latest_temp_c": round(latest_t, 2),
-            "threshold_c": round(threshold, 2),
-            "total_delta_c": total_delta,
-            "max_step_jump_c": max_step,
-            "headroom_to_threshold_c": headroom,
-            "direction": direction,
-            "risk_level": risk,
-            "latest_sampled_at": pts[-1]["sampled_at"],
-        }
-        trends.append(rec)
-        if risk in ("critical", "warning"):
-            anomalies.append(rec)
+            rec = {
+                "camera_name": cam_name,
+                "cabinet": last["cabinet"],
+                "sample_count": sample_count,
+                "first_temp_c": round(first_t, 2),
+                "latest_temp_c": round(latest_t, 2),
+                "threshold_c": round(threshold, 2),
+                "total_delta_c": total_delta,
+                "max_step_jump_c": max_step,
+                "headroom_to_threshold_c": headroom,
+                "direction": direction,
+                "risk_level": risk,
+                "latest_sampled_at": last["sampled_at"],
+            }
+            trends.append(rec)
+            if risk in ("critical", "warning"):
+                anomalies.append(rec)
 
     trends.sort(key=lambda x: ({"critical": 0, "warning": 1, "watch": 2, "normal": 3}[x["risk_level"]], -x["latest_temp_c"]))
     return {

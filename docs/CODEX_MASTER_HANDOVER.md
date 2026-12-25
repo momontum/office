@@ -1,15 +1,17 @@
-# `momontum/office` & `CamLedger Pro / NetOps Desk` 全栈工程设计文档与 Codex 交接手册 (`v5.7.0`, P1–P410)
+# momontum/office Windows 工作台工程设计与交接手册（v5.8.0 候选版）
 
 > 本文档由 `v5.7.0`（200 端点整百里程碑）真实代码库自动核对并生成，供 **OpenAI Codex** 或工程团队直接接手继续研发、重构、测试与发版。
 
-## 1. 交付应用清单与整体架构
+> P417 范围修正：本项目唯一交付平台为 Windows 10/11 x64；保留其内嵌服务和 Web 大盘。下文的鸿蒙内容均为历史兼容资料，不继续开发或作为 Windows 发行验收条件。
+
+## 1. 历史架构清单与 Windows 交付范围
 
 本仓库以**单仓一体化（Monorepo）**方式承载 4 个协同应用形态，全部共享同一套 SQLite WAL 数据内核与 200 端点局域网治理服务：
 
 | 序号 | 应用/子系统名称 | 目标平台与技术栈 | 入口文件 / 目录 | 当前核心形态 |
 | :---: | :--- | :--- | :--- | :--- |
 | 1 | **momontum/office Windows 桌面运维工作台** | Windows 10 x64 · Python 3.10+ · PySide6 · PyInstaller · Inno Setup 6 | `desktop/main_app.py`<br>`desktop/ops_dashboard_widgets.py` | **10 标签页 GUI** + 系统托盘常驻 + 免 UAC 注册表自启 + `--headless` 后台守护模式 + PowerShell NSSM/TaskScheduler 服务脚本 |
-| 2 | **局域网治理、可观测性与 MCP 核心服务端** | Python 3.10+ 标准库 HTTP/TLS · SQLite WAL (FTS5) · Streamable HTTP MCP `2025-03-26` | `mcp_http_server.py`<br>`governance_catalog.py`<br>`schema_migrator.py` | **200 REST 端点**（OpenAPI 3.1.0）+ **38 MCP 只读工具 / 5 资源 / 3 Prompt** + **24 步无损迁移（33 张表）** + **5 大后台守护调度器** + Prometheus `/metrics` + Alertmanager 双向工单 + Grafana v4 + 离线加密同步 |
+| 2 | **局域网治理、可观测性与 MCP 核心服务端** | Python 3.10+ 标准库 HTTP/TLS · SQLite WAL (FTS5) · Streamable HTTP MCP `2025-03-26` | `mcp_http_server.py`<br>`governance_catalog.py`<br>`schema_migrator.py` | **200 REST 端点**（OpenAPI 3.1.0）+ **38 MCP 只读工具 / 5 资源 / 3 Prompt** + **26 步无损迁移（33 张表）** + **5 大后台守护调度器** + Prometheus `/metrics` + Alertmanager 双向工单 + Grafana v4 + 离线加密同步 |
 | 3 | **零安装局域网只读 Web 运维大盘** | 原生 HTML5/CSS3/ES6 + SSE 实时事件流 + CSP 加固 | `web_dashboard.py`（路由 `GET /dashboard`） | 浏览器直开零安装：实时告警流、健康/合规/主备/当班/固件 KPI 卡片、台账按标签/状态/关键词联动筛选、**6 个侧边抽屉**（巡检日报、审计摘要、SLA 升级、固件整改计划、历史归档检索、屏柜 SLA/MTTR）+ Grafana v4 JSON 一键下载 |
 | 4 | **HarmonyOS Next 配套应用（CamLedger Pro & NetOps Desk）** | HarmonyOS Next · ArkTS / ArkUI (`@kit.NetworkKit`, `@kit.ArkData`, `@kit.AbilityKit`) | `harmonyos/entry/src/main/ets/` | **6 个完整页面** + 统一 `OpsGovernanceClient` / `OpsAlertStreamClient` + 持久化多主机与离线快照降级存储 `OpsHostStore` |
 
@@ -36,7 +38,7 @@
 │  + RealtimeAlertHub (SSE) -> AlertOutboundBridge -> WeCom / DingTalk / Feishu           │
 ├─────────────────────────────────────────────────────────────────────────────────────────┤
 │           OpsRepository (Single Non-Reentrant threading.Lock + SQLite WAL)              │
-│       schema_migrator.py (24 Idempotent Migrations -> 33 Relational + FTS5 Tables)      │
+│       schema_migrator.py (26 Idempotent Migrations -> 33 Relational + FTS5 Tables)      │
 └─────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -171,7 +173,7 @@
 | `.github/workflows/build-windows-exe.yml` | 4051 | GitHub Actions 自动化 CI/CD：回归测试 + 154 项门禁 + 性能基线 + Windows `.exe` 构建与产物上传 |
 | `pyproject.toml` | 586 | Python 项目元数据与依赖声明（`version = "5.7.0"`） |
 
-## 4. SQLite WAL 数据库设计与全部 24 步迁移（33 张表）
+## 4. SQLite WAL 数据库设计与全部 26 步迁移（33 张表）
 
 ### 4.1 迁移历史 (`schema_migrator.py`)
 
@@ -201,6 +203,8 @@
 | #22 | `022_oncall_and_firmware_v5_1` | `_m022_oncall_and_firmware_v5_1` |
 | #23 | `023_report_archives_and_camera_tags_v5_4` | `_m023_report_archives_and_camera_tags_v5_4` |
 | #24 | `024_runbook_auto_triggers_v5_6` | `_m024_runbook_auto_triggers_v5_6` |
+| #25 | `025_camera_pagination_indexes` | `_m025_camera_pagination_indexes` |
+| #26 | `026_ir_monitoring_indexes` | `_m026_ir_monitoring_indexes` |
 
 ### 4.2 全量数据表 DDL（33 张表，运行期实时导出的权威结构）
 
@@ -978,8 +982,32 @@ CREATE TABLE thermal_profiles (
 
 ### 推荐交给 Codex 立即推进的后续任务（按优先级排序）
 
-1. **P411 · 离线诊断支持包 v2（`support_bundle.py` 增强）**：将周报/月报摘要、汇集屏柜 SLA/MTTR CSV、五大调度器实时状态与 200 端点统计快照纳入 `POST /api/v1/diagnostics/support-bundle` 导出的 ZIP 诊断包，并同步更新内部校验清单。
-2. **P412 · Web 大盘 v5.8 模式编排状态条与周报预览抽屉（`web_dashboard.py`）**：在 `/dashboard` 顶栏新增「周报/月报预览」只读抽屉与五大调度器运行态徽章（只读展示运行数 `X/5` 与各线程最后执行时间）。
-3. **P413 · 桌面端与鸿蒙端实机联调优化**：在 PySide6 Tab 6/Tab 10 增加「一键切换调度器模式（`day_ops`/`night_watch`/`maintenance_quiet`/`all_paused`）」与「导出周报/月报 Markdown」按钮；在鸿蒙 `MainTabsPage.ets` 增加周报 KPI 卡片与屏柜 SLA 跳转。
-4. **P414 · `mcp_http_server.py` 模块化路由拆分重构**：当前 `mcp_http_server.py` 约 209 KB，建议按功能域拆分为 `routes/` 子包（`routes/ledger.py`、`routes/telemetry.py`、`routes/federation.py`、`routes/reporting.py`、`routes/system.py`），保持 200 个端点行为与 712 项门禁零回归。
-5. **P415 · 真机红外相机驱动联调（`ir_camera_adapter.py`）**：针对现场海康/大华 ISAPI 鉴权（Digest Auth）与 RTSP-FFmpeg 超时重试参数补充实机集成配置模板与 Mock Digest 测试用例。
+1. **P411 · 离线诊断支持包 v2（源码已实现）**：见 README 和 P411 测试；保留 Windows 打包与桌面验证作为发布门禁。
+   原始任务：**离线诊断支持包 v2（`support_bundle.py` 增强）**：将周报/月报摘要、汇集屏柜 SLA/MTTR CSV、五大调度器实时状态与 200 端点统计快照纳入 `POST /api/v1/diagnostics/support-bundle` 导出的 ZIP 诊断包，并同步更新内部校验清单。
+2. **P412 · Web 大盘模式编排状态条与周报预览抽屉（源码已实现，Windows CI #4 已通过）**：复用只读状态与周期报告接口，已新增 Python/Node 回归。
+   原始任务：**Web 大盘 v5.8 模式编排状态条与周报预览抽屉（`web_dashboard.py`）**：在 `/dashboard` 顶栏新增「周报/月报预览」只读抽屉与五大调度器运行态徽章（只读展示运行数 `X/5` 与各线程最后执行时间）。
+3. **P413 · 桌面端与鸿蒙端联动（源码已实现；Windows CI #5 已通过；历史鸿蒙源码冻结，不属于 Windows 验收）**：在 PySide6 Tab 6/Tab 10 增加「一键切换调度器模式（`day_ops`/`night_watch`/`maintenance_quiet`/`all_paused`）」与「导出周报/月报 Markdown」按钮；在鸿蒙 `MainTabsPage.ets` 增加周报 KPI 卡片与屏柜 SLA 跳转。
+4. **P414 · `mcp_http_server.py` 模块化路由拆分重构（源码已实现，Windows CI #6 已通过）**：已按功能域拆分为 `routes/` 子包（ledger、telemetry、federation、reporting、system、operations）；HTTP 安全入口与 MCP 传输仍由主模块管理。新增 200 端点唯一映射和权限/404 测试。
+5. **P415 · 红外相机驱动适配（源码与模拟设备测试已实现，Windows CI #7 已通过，待实体设备验收）**：海康 ISAPI Digest 抓图/可选测温、大华 CGI Digest 抓图、两种厂商 RTSP 路径及有限重试。见 `docs/CAMERA_INTEGRATION.md`。
+
+6. **P416 · 真实相机图形化接入（Windows CI #8 已通过）**：Tab 4 增加本机认证、台账选择、驱动参数、确认与后台抓图，结果字段按白名单呈现；持久化数据库旁保存 JPEG 并与发行清单隔离，拒绝无效温度写入。新增工作台专项测试和桌面 Digest 模拟联调门禁。
+
+7. **P417 · Windows v5.8.0 发行候选（Windows CI #10 已通过）**：统一版本标识、文件属性及接口版本，增加独立 EXE / 绿色 ZIP 的校验和与启动门禁；稳定数据目录、旧库冲突保护、开机自启路径及空生产台账。保留旧签收码，未合并或发布。
+
+8. **P418 · 本地完整备份与隔离恢复（Windows CI #11 已通过）**：SQLite WAL 一致性备份、配置及默认抓图归档、SHA-256 与 SQLite 校验、新目录恢复、独立窗口和绿色版启动脚本；替换迁移前直接复制主库的实现。完整包为敏感未加密数据，不通过 HTTP 暴露。
+
+9. **P419 · Windows 安装、升级与安全卸载（Windows CI #12 已通过）**：每用户 Inno Setup 安装、运行中互斥标记、绿色目录保护、同目录升级、保留业务数据、自启所有权与恢复快捷方式；CI 实编译并验证安装生命周期。
+
+10. **P420 · Windows 桌面响应式布局与高 DPI（Windows CI #14 已通过）**：操作栏自动换行、十页滚动及标签导航、表格字号适配、抓图表单滚动、窗口位置/最大化记忆与失效屏幕恢复、无托盘退出保护；新增 Qt 多缩放系数矩阵。
+
+11. **P421 · Windows 台账分页与关键词检索（Windows CI #15 已通过）**：迁移 #25 追加活跃记录/状态游标索引；GET /api/v1/cameras 可选 limit=1..500、after_id、q，不带分页参数保持全量兼容；关键词按屏柜、通道、名称、IP 字面匹配，total 为实时筛选总数；桌面每页 50/100/200/500、前后翻页、刷新重置游标。全量 CSV 导出不受影响。分页不是跨请求快照，数据变化后可重新查询。
+
+12. **P422 · Windows 台账批量编辑与安全撤销（Windows CI #16 已通过）**：本页 Ctrl/Shift 多选 1–50 条，支持状态、备注替换或清空；管理员预览差异并确认，预览摘要绑定操作者、选中记录全快照与修订号，提交事务同时保存修订。撤销最近一次批次时校验最新修订及完整记录摘要，一项冲突整批拒绝；不会复活软删除记录。沿用 POST /api/v1/cameras 的 batch_action=preview/commit/undo 扩展，不增加端点或迁移，不破坏原新增接口。GUI 撤销按钮仅保留当前窗口最后一次批次 ID；服务端修订持久化，原单条回滚接口不允许直接回滚批次修订。
+
+13. **P423 · Windows 台账 Excel 导入与导出（Windows CI #17 已通过）**：桌面生成 .xlsx 模板及全量台账，按文本保存字段，保留扩展列和备注置尾。导入第一张工作表，校验表头、列数与单元格类型，沿用原管理员 CSV 预检和原子提交。用户确认时提交已预检的同一份内容。
+
+14. **P424 · 大规模红外监控查询优化（Windows CI #18 已通过）**：迁移 #26 为温度排行和越限排行分别建索引，同时按摄像头和采样写入顺序流式统计温升。趋势查询达到摄像头数量上限后停止读取后续设备。保留原有排序、返回字段和采样。
+
+15. **P425 · Windows 启动与升级稳定性（Windows CI #20 已通过）**：启动失败时释放已打开的数据库及监听资源，并在桌面明确提示端口冲突。SQLite 每步迁移及版本登记在同一事务中提交，失败可重试。Windows 安装门禁通过打包后的 EXE 打开 #25 旧库，校验迁移后的索引和历史采样以及升级前备份。
+
+16. **P426 · Windows 台账点位测温历史**：台账选中单条记录后可后台读取最近 30、100 或 200 条采样，查看温度和历史采样阈值曲线、越限明细，并导出带点位信息的 CSV。历史按屏柜和相机名称匹配。沿用现有历史接口及 26 步数据库迁移。

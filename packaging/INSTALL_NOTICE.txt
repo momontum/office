@@ -1,0 +1,16 @@
+Office Windows x64 - installation, upgrade and uninstall
+
+Before upgrading, fully exit Office (including the system tray and recovery tool).
+Use the local backup and recovery tool to make a verified backup of your real data.
+
+Setup installs program files for the current Windows user, not Office data.
+Keep the original installation folder for upgrades. Never install over a portable
+folder or select the Office data directory as the program directory.
+
+Uninstall removes installed program files and shortcuts. It does not offer to delete
+databases, configuration, snapshots, external certificates, or recovery archives.
+A separate portable copy may be kept and used independently.
+
+Configure Windows autostart from inside Office after selecting your actual database.
+Setup does not enable or overwrite it. The installer is a candidate, not a signed
+production release.

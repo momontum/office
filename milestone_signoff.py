@@ -4,6 +4,7 @@ from __future__ import annotations
 import time
 from typing import Any, Dict
 
+from app_version import APP_VERSION
 from federation_failover_service import score_federation_nodes
 from governance_catalog import GOVERNANCE_ENDPOINTS, validate_catalog
 from support_bundle import evaluate_site_health_check
@@ -13,8 +14,8 @@ def build_milestone_release_summary(server: Any) -> Dict[str, Any]:
     cat = validate_catalog()
     mig = getattr(server.repo, "migration_report", {})
     return {
-        "version": "5.7.0",
-        "milestone": "P1-P410 (v5.7.0 · 200-Endpoint Century-Double Milestone)",
+        "version": APP_VERSION,
+        "milestone": f"P1-P417 (v{APP_VERSION} · Windows Workbench)",
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "endpoints_total": cat["total"],
         "endpoints_valid": cat["valid"],
@@ -122,6 +123,7 @@ def build_200_endpoints_signoff(server: Any) -> Dict[str, Any]:
         "signoff_code": "V5.7.0-200-ENDPOINTS-MILESTONE",
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "version": "5.7.0",
+        "current_version": APP_VERSION,
         "phases_completed": 410,
         "endpoints": stats,
         "mcp_tools": p400["mcp_tools"],

@@ -99,6 +99,72 @@ interface JsonRpcResponse {
   error?: { code: number; message: string };
 }
 
+export interface PeriodicActivity {
+  period: string;
+  start: string;
+  end: string;
+  patrol_runs: number;
+  tickets_created: number;
+  tickets_resolved: number;
+}
+
+export interface PeriodicOverview {
+  ok: boolean;
+  period: string;
+  activity: PeriodicActivity;
+}
+
+export interface CabinetSlaItem {
+  cabinet: string;
+  online_cameras: number;
+  total_cameras: number;
+  availability_pct: number;
+  mttr_minutes: number;
+  sla_grade: string;
+}
+
+export interface CabinetSlaReport {
+  ok: boolean;
+  generated_at: string;
+  cabinet_count: number;
+  overall_availability_pct: number;
+  overall_mttr_minutes: number;
+  items: CabinetSlaItem[];
+}
+
+function validCount(value: number): boolean {
+  return Number.isInteger(value) && value >= 0;
+}
+
+function validMetric(value: number): boolean {
+  return Number.isFinite(value) && value >= 0;
+}
+
+function validPeriodic(data: PeriodicOverview, period: string): boolean {
+  if (!data || data.ok !== true || data.period !== period || !data.activity) {
+    return false;
+  }
+  const a = data.activity;
+  return a.period === period && typeof a.start === 'string' && typeof a.end === 'string'
+    && Number.isFinite(Date.parse(a.start)) && Number.isFinite(Date.parse(a.end))
+    && Date.parse(a.start) <= Date.parse(a.end)
+    && validCount(a.patrol_runs) && validCount(a.tickets_created) && validCount(a.tickets_resolved);
+}
+
+function validCabinetSla(data: CabinetSlaReport): boolean {
+  return !!data && data.ok === true && typeof data.generated_at === 'string'
+    && Number.isFinite(Date.parse(data.generated_at))
+    && validCount(data.cabinet_count) && Array.isArray(data.items)
+    && data.items.length === data.cabinet_count
+    && validMetric(data.overall_availability_pct) && data.overall_availability_pct <= 100
+    && validMetric(data.overall_mttr_minutes)
+    && data.items.every((item: CabinetSlaItem) => !!item && typeof item.cabinet === 'string'
+      && validCount(item.online_cameras) && validCount(item.total_cameras)
+      && item.online_cameras <= item.total_cameras
+      && validMetric(item.availability_pct) && item.availability_pct <= 100
+      && validMetric(item.mttr_minutes) && typeof item.sla_grade === 'string');
+}
+
 export class OpsGovernanceClient {
   private readonly baseUrl: string;
   private mcpSessionId: string = '';
@@ -409,8 +475,12 @@ export class OpsGovernanceClient {
     return (await this.requestJson<Record<string, Object>>('/api/v1/system/p400-signoff', http.RequestMethod.GET)).data;
   }
 
-  async getCabinetSlaReport(): Promise<Record<string, Object>> {
-    return (await this.requestJson<Record<string, Object>>('/api/v1/reports/cabinet-sla?format=json', http.RequestMethod.GET)).data;
+  async getCabinetSlaReport(): Promise<CabinetSlaReport> {
+    const res = await this.requestJson<CabinetSlaReport>('/api/v1/reports/cabinet-sla?format=json', http.RequestMethod.GET);
+    if (res.status !== 200 || !validCabinetSla(res.data)) {
+      throw new Error('SLA_REPORT_UNAVAILABLE');
+    }
+    return res.data;
   }
 
   async listRunbookAutoTriggers(): Promise<Array<Record<string, Object>>> {
@@ -422,8 +492,15 @@ export class OpsGovernanceClient {
     return (await this.requestJson<Record<string, Object>>('/api/v1/system/schedulers', http.RequestMethod.GET)).data;
   }
 
-  async getPeriodicOpsSummary(period: string = 'weekly'): Promise<Record<string, Object>> {
-    return (await this.requestJson<Record<string, Object>>(`/api/v1/reports/periodic/summary?period=${encodeURIComponent(period)}`, http.RequestMethod.GET)).data;
+  async getPeriodicOpsSummary(period: string = 'weekly'): Promise<PeriodicOverview> {
+    if (period !== 'weekly' && period !== 'monthly') {
+      throw new Error('INVALID_PERIOD');
+    }
+    const res = await this.requestJson<PeriodicOverview>(`/api/v1/reports/periodic/summary?period=${encodeURIComponent(period)}`, http.RequestMethod.GET);
+    if (res.status !== 200 || !validPeriodic(res.data, period)) {
+      throw new Error('PERIODIC_REPORT_UNAVAILABLE');
+    }
+    return res.data;
   }
 
   async get200EndpointsSignoff(): Promise<Record<string, Object>> {

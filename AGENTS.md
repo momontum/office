@@ -1,6 +1,6 @@
-# AGENTS.md — Codex Engineering Guide for `momontum/office` (`v5.7.0`, P1–P411)
+# AGENTS.md — Codex Engineering Guide for `momontum/office` (`v5.8.0` Windows candidate, P1–P426)
 
-This repository contains the complete **Windows 10 x64 Desktop Operations & Maintenance Workbench (`momontum/office`)**, its **200-endpoint LAN Governance & Streamable HTTP MCP Core Server**, its **Zero-Install LAN Read-Only Web Dashboard (`/dashboard`)**, and its **HarmonyOS Next ArkTS/ArkUI Companion Apps (`CamLedger Pro` & `NetOps Desk`)**.
+This repository contains the complete **Windows 10 x64 Desktop Operations & Maintenance Workbench (`momontum/office`)**, its **200-endpoint LAN Governance & Streamable HTTP MCP Core Server**, its **Zero-Install LAN Read-Only Web Dashboard (`/dashboard`)**, and historical ArkTS/ArkUI compatibility sources. **Only Windows desktop is an active deliverable; do not develop/build HarmonyOS or block Windows release on mobile validation.**
 
 Before making any edits, read this file and `docs/CODEX_MASTER_HANDOVER.md`.
 
@@ -30,7 +30,7 @@ Windows packaging & verification:
 ```powershell
 pyinstaller --clean --noconfirm packaging/momontum_office.spec
 pwsh ./scripts/verify_windows_exe.ps1 -ExePath dist/MomontumOpsWorkbench.exe -Port 18765
-# Optional Inno Setup 6 installer:
+# Inno Setup 6 installer (Windows CI release gate):
 iscc packaging\momontum_office_setup.iss
 ```
 
@@ -60,8 +60,8 @@ iscc packaging\momontum_office_setup.iss
      8. Re-run `scripts/generate_release_manifest.py` so `SHA256SUMS.txt` and `release_manifest.json` match the workspace (verified by `ga_release_manifest_sha256_verify` in `smoke_gatekeeper.py`).
 
 4. **SQLite Schema Migrations (`schema_migrator.py`)**:
-   - Never mutate existing migration functions `#1`–`#24`.
-   - Always append new schema changes as `(25, "025_...", _m025_...)` using idempotent DDL (`CREATE TABLE IF NOT EXISTS`, `CREATE INDEX IF NOT EXISTS`, `INSERT OR IGNORE`).
+   - Never mutate existing migration functions `#1`–`#26`.
+   - Always append new schema changes as `(27, "027_...", _m027_...)` using idempotent DDL (`CREATE TABLE IF NOT EXISTS`, `CREATE INDEX IF NOT EXISTS`, `INSERT OR IGNORE`).
 
 5. **Security & Offline-First Principles**:
    - Keep core backend dependencies strictly Python 3.10+ standard library (optional `PySide6`, `openpyxl`, `cryptography` only where guarded by graceful fallback).
@@ -78,11 +78,11 @@ iscc packaging\momontum_office_setup.iss
 
 - **Core HTTP + MCP Server**: `mcp_http_server.py` (200 REST routes, 38 MCP tools, 5 resources, 3 prompts, 5 daemon schedulers)
 - **API Contract & OpenAPI 3.1.0**: `governance_catalog.py`, `docs/openapi_v5_7_0.json`
-- **Database Migrations (24 steps, 33 tables)**: `schema_migrator.py`
+- **Database Migrations (26 steps, 33 tables)**: `schema_migrator.py`
 - **Domain Services (74 root Python modules)**: see `docs/CODEX_MASTER_HANDOVER.md` Section 3
 - **Windows 10 x64 PySide6 Desktop App (10 tabs)**: `desktop/main_app.py`, `desktop/ops_dashboard_widgets.py`, `desktop/app_config.py`, `desktop/win_autostart.py`
 - **Zero-Install Web Dashboard (`/dashboard`)**: `web_dashboard.py`
-- **HarmonyOS Next Apps (`CamLedger Pro` / `NetOps Desk`, 6 pages)**: `harmonyos/entry/src/main/ets/`
+- **Historical HarmonyOS compatibility source (retained, not an active deliverable)**: `harmonyos/entry/src/main/ets/`
 - **Automated Verification & Release Tooling**: `smoke_gatekeeper.py`, `scripts/run_all_tests_offline.py`, `scripts/verify_headless_launch.py`, `scripts/verify_windows_exe.ps1`, `scripts/generate_perf_baseline.py`, `scripts/generate_release_manifest.py`
 - **Tests (including 40 milestone suites)**: `tests/test_p206_p210_*.py` through `tests/test_p406_p410_*.py`
 - **Packaging & CI**: `packaging/momontum_office.spec`, `packaging/momontum_office_setup.iss`, `scripts/manage_windows_service.ps1`, `.github/workflows/build-windows-exe.yml`
