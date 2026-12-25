@@ -165,6 +165,45 @@ class OpsRepository:
         sql += " ORDER BY id ASC"
         with self._lock:
             rows = self._conn.execute(sql, params).fetchall()
+        return self._camera_items(rows)
+
+    def query_cameras_page(
+        self, cabinet: Optional[str] = None, status: Optional[str] = None,
+        keyword: Optional[str] = None, limit: int = 100, after_id: int = 0,
+    ) -> Dict[str, Any]:
+        """Bounded ID-keyset page; total counts all active matching rows."""
+        if type(limit) is not int or not 1 <= limit <= 500:
+            raise ValueError("limit must be between 1 and 500")
+        if type(after_id) is not int or not 0 <= after_id <= 2**63 - 1:
+            raise ValueError("after_id must be a nonnegative SQLite integer")
+        if keyword is not None and (not isinstance(keyword, str) or len(keyword) > 128):
+            raise ValueError("q must contain at most 128 characters")
+        where = " FROM camera_ledger WHERE deleted_at IS NULL"
+        params: List[Any] = []
+        if cabinet:
+            where += " AND cabinet LIKE ?"
+            params.append(f"%{cabinet}%")
+        if status:
+            where += " AND status = ?"
+            params.append(status)
+        if keyword:
+            fields = ("cabinet", "channel_no", "camera_name", "ip_address")
+            where += " AND (" + " OR ".join(f"instr(lower({field}), lower(?)) > 0" for field in fields) + ")"
+            params.extend([keyword] * len(fields))
+        columns = "SELECT id, cabinet, channel_no, camera_name, ip_address, status, remark, custom_attrs_json"
+        with self._lock:
+            total = int(self._conn.execute("SELECT COUNT(*)" + where, params).fetchone()[0])
+            rows = self._conn.execute(
+                columns + where + " AND id > ? ORDER BY id ASC LIMIT ?", [*params, after_id, limit + 1]
+            ).fetchall()
+        has_more = len(rows) > limit
+        items = self._camera_items(rows[:limit])
+        return {"total": total, "items": items, "returned": len(items), "limit": limit,
+                "after_id": after_id, "has_more": has_more,
+                "next_after_id": items[-1]["id"] if has_more else None}
+
+    @staticmethod
+    def _camera_items(rows) -> List[Dict[str, Any]]:
         result: List[Dict[str, Any]] = []
         for r in rows:
             item = dict(r)
@@ -1390,7 +1429,7 @@ class _OpsRequestHandler(BaseHTTPRequestHandler):
                 self.close_connection = True
             self._send_json(status, {"ok": False, "code": reason, "request_id": rid}, rid, extra_headers=extra)
             return False, rid, parsed.path, {}, None
-        return True, rid, parsed.path, parse_qs(parsed.query), actor
+        return True, rid, parsed.path, parse_qs(parsed.query, keep_blank_values=(parsed.path == "/api/v1/cameras" and method == "GET")), actor
 
     def do_GET(self) -> None:
         ok, rid, path, qs, actor = self._guard("GET")

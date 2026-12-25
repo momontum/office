@@ -304,6 +304,34 @@ class OpsWorkbenchController:
             raise RuntimeError(f"Failed to list cameras: HTTP {code}")
         return list(data.get("items", []))
 
+    def list_cameras_page(
+        self, cabinet: Optional[str] = None, status: Optional[str] = None,
+        keyword: Optional[str] = None, limit: int = 100, after_id: int = 0,
+    ) -> Dict[str, Any]:
+        params = {"limit": limit, "after_id": after_id}
+        if cabinet:
+            params["cabinet"] = cabinet
+        if status:
+            params["status"] = status
+        if keyword:
+            params["q"] = keyword
+        code, data = self._call_json("/api/v1/cameras?" + urllib.parse.urlencode(params))
+        if code != 200 or data.get("ok") is not True:
+            raise RuntimeError(f"Failed to list camera page: HTTP {code}")
+        items = data.get("items")
+        if not isinstance(items, list) or len(items) > limit or data.get("returned") != len(items):
+            raise RuntimeError("Invalid camera page response")
+        ids = [item.get("id") for item in items]
+        more = data.get("has_more")
+        if (any(type(cid) is not int or cid <= after_id for cid in ids)
+                or ids != sorted(set(ids)) or type(more) is not bool
+                or data.get("after_id") != after_id or data.get("limit") != limit
+                or type(data.get("total")) is not int or data["total"] < len(items)
+                or (more and (len(ids) != limit or data.get("next_after_id") != ids[-1]))
+                or (not more and data.get("next_after_id") is not None)):
+            raise RuntimeError("Invalid camera pagination metadata")
+        return data
+
     def create_camera(self, payload: Dict[str, Any]) -> Dict[str, Any]:
         _, data = self._call_json("/api/v1/cameras", method="POST", payload=payload)
         return data
@@ -1878,6 +1906,9 @@ try:
             bar = FlowLayout()
             self.cabinet_input = QLineEdit()
             self.cabinet_input.setPlaceholderText("按汇集屏柜过滤 (如 A1)")
+            self.keyword_input = QLineEdit()
+            self.keyword_input.setPlaceholderText("名称 / IP / 通道 / 屏柜")
+            self.keyword_input.setMaxLength(128)
             self.status_combo = QComboBox()
             self.status_combo.addItems(["全部状态", "online", "offline"])
             btn_query = QPushButton("查询")
@@ -1887,12 +1918,14 @@ try:
             btn_imp = QPushButton("导入 CSV")
 
             btn_query.clicked.connect(self.refresh_table)
+            self.keyword_input.returnPressed.connect(self.refresh_table)
+            self.cabinet_input.returnPressed.connect(self.refresh_table)
             btn_add.clicked.connect(self._open_add_dialog)
             btn_del.clicked.connect(self._delete_selected)
             btn_tpl.clicked.connect(self._export_template)
             btn_imp.clicked.connect(self._import_csv)
 
-            for w in (self.cabinet_input, self.status_combo, btn_query, btn_add, btn_del, btn_tpl, btn_imp):
+            for w in (self.cabinet_input, self.keyword_input, self.status_combo, btn_query, btn_add, btn_del, btn_tpl, btn_imp):
                 bar.addWidget(w)
             layout.addLayout(bar)
 
@@ -1902,6 +1935,25 @@ try:
             self.table.setEditTriggers(QTableWidget.NoEditTriggers)
             prepare_table(self.table)
             layout.addWidget(self.table)
+            nav = FlowLayout()
+            self.page_size_combo = QComboBox()
+            self.page_size_combo.addItems(["50", "100", "200", "500"])
+            self.page_size_combo.setCurrentText("100")
+            self.prev_button = QPushButton("上一页")
+            self.next_button = QPushButton("下一页")
+            self.page_label = QLabel("尚未加载")
+            self.page_label.setToolTip("按当前台账实时查询；修改数据后可重新查询第一页。")
+            self._cursor_stack = [0]
+            self._next_after_id = None
+            self._applied_filters = (None, None, None, 100)
+            self.prev_button.setEnabled(False)
+            self.next_button.setEnabled(False)
+            for w in (QLabel("每页条数"), self.page_size_combo, self.prev_button, self.next_button, self.page_label):
+                nav.addWidget(w)
+            layout.addLayout(nav)
+            self.prev_button.clicked.connect(self._previous_page)
+            self.next_button.clicked.connect(self._next_page)
+            self.page_size_combo.currentIndexChanged.connect(self.refresh_table)
 
         def _ensure_admin(self) -> bool:
             if self.controller.is_admin_authenticated:
@@ -1913,24 +1965,45 @@ try:
             cabinet = self.cabinet_input.text().strip() or None
             status_val = self.status_combo.currentText()
             status = None if status_val == "全部状态" else status_val
+            filters = (cabinet, status, self.keyword_input.text().strip() or None,
+                       int(self.page_size_combo.currentText()))
+            self._load_page([0], filters)
+
+        def _previous_page(self) -> None:
+            if len(self._cursor_stack) > 1:
+                self._load_page(self._cursor_stack[:-1], self._applied_filters)
+
+        def _next_page(self) -> None:
+            if self._next_after_id is not None:
+                self._load_page([*self._cursor_stack, self._next_after_id], self._applied_filters)
+
+        def _load_page(self, cursor_stack, filters) -> None:
+            cabinet, status, keyword, limit = filters
             try:
-                rows = self.controller.list_cameras(cabinet=cabinet, status=status)
+                page = self.controller.list_cameras_page(cabinet, status, keyword, limit, cursor_stack[-1])
+                rows = page["items"]
             except Exception as exc:
                 QMessageBox.warning(self, "加载失败", str(exc))
                 return
-            self.table.setRowCount(len(rows))
-            for r, item in enumerate(rows):
-                vals = [
-                    str(item["id"]),
-                    item["cabinet"],
-                    item["channel_no"],
-                    item["camera_name"],
-                    item["ip_address"],
-                    item["status"],
-                    item.get("remark", ""),
-                ]
-                for c, text in enumerate(vals):
-                    self.table.setItem(r, c, QTableWidgetItem(text))
+            self.table.setUpdatesEnabled(False)
+            try:
+                self.table.clearSelection()
+                self.table.setCurrentCell(-1, -1)
+                self.table.setRowCount(0)
+                self.table.setRowCount(len(rows))
+                for r, item in enumerate(rows):
+                    vals = [item["id"], item["cabinet"], item["channel_no"],
+                            item["camera_name"], item["ip_address"], item["status"], item.get("remark", "")]
+                    for c, value in enumerate(vals):
+                        self.table.setItem(r, c, QTableWidgetItem(str(value) if value is not None else ""))
+            finally:
+                self.table.setUpdatesEnabled(True)
+            self._cursor_stack = cursor_stack
+            self._applied_filters = filters
+            self._next_after_id = page["next_after_id"]
+            self.prev_button.setEnabled(len(cursor_stack) > 1)
+            self.next_button.setEnabled(page["has_more"])
+            self.page_label.setText(f"第 {len(cursor_stack)} 页 · 本页 {len(rows)} 条 · 共 {page['total']} 条")
 
         def _open_add_dialog(self) -> None:
             if not self._ensure_admin():

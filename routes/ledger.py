@@ -19,8 +19,27 @@ from .common import _RE_CAMERA_ID, _RE_CAMERA_TIMELINE, _RE_FIELD_RULE_ID, _RE_K
 
 def handle_get(self, rid, path, qs, actor) -> bool:
     if path == "/api/v1/cameras":
-        rows = self.server.repo.query_cameras(cabinet=qs.get("cabinet", [None])[0], status=qs.get("status", [None])[0])
-        self._send_json(200, {"ok": True, "total": len(rows), "items": rows, "request_id": rid}, rid)
+        if any(key in qs for key in ("limit", "after_id", "q")):
+            try:
+                if any(len(qs.get(key, [])) > 1 for key in ("limit", "after_id", "q", "cabinet", "status")):
+                    raise ValueError("duplicate camera query parameter")
+                def number(key, default):
+                    raw = qs.get(key, [str(default)])[0]
+                    if len(raw) > 19 or not raw.isascii() or not raw.isdecimal():
+                        raise ValueError(f"invalid {key}")
+                    return int(raw)
+                page = self.server.repo.query_cameras_page(
+                    cabinet=qs.get("cabinet", [None])[0], status=qs.get("status", [None])[0],
+                    keyword=qs.get("q", [None])[0], limit=number("limit", 100),
+                    after_id=number("after_id", 0),
+                )
+            except ValueError as exc:
+                self._send_json(400, {"ok": False, "code": "INVALID_CAMERA_PAGE", "message": str(exc), "request_id": rid}, rid)
+                return True
+            self._send_json(200, {"ok": True, **page, "request_id": rid}, rid)
+        else:
+            rows = self.server.repo.query_cameras(cabinet=qs.get("cabinet", [None])[0], status=qs.get("status", [None])[0])
+            self._send_json(200, {"ok": True, "total": len(rows), "items": rows, "request_id": rid}, rid)
         return True
 
     if path == "/api/v1/cameras/cabinets":

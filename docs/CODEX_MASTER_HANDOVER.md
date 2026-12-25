@@ -11,7 +11,7 @@
 | 序号 | 应用/子系统名称 | 目标平台与技术栈 | 入口文件 / 目录 | 当前核心形态 |
 | :---: | :--- | :--- | :--- | :--- |
 | 1 | **momontum/office Windows 桌面运维工作台** | Windows 10 x64 · Python 3.10+ · PySide6 · PyInstaller · Inno Setup 6 | `desktop/main_app.py`<br>`desktop/ops_dashboard_widgets.py` | **10 标签页 GUI** + 系统托盘常驻 + 免 UAC 注册表自启 + `--headless` 后台守护模式 + PowerShell NSSM/TaskScheduler 服务脚本 |
-| 2 | **局域网治理、可观测性与 MCP 核心服务端** | Python 3.10+ 标准库 HTTP/TLS · SQLite WAL (FTS5) · Streamable HTTP MCP `2025-03-26` | `mcp_http_server.py`<br>`governance_catalog.py`<br>`schema_migrator.py` | **200 REST 端点**（OpenAPI 3.1.0）+ **38 MCP 只读工具 / 5 资源 / 3 Prompt** + **24 步无损迁移（33 张表）** + **5 大后台守护调度器** + Prometheus `/metrics` + Alertmanager 双向工单 + Grafana v4 + 离线加密同步 |
+| 2 | **局域网治理、可观测性与 MCP 核心服务端** | Python 3.10+ 标准库 HTTP/TLS · SQLite WAL (FTS5) · Streamable HTTP MCP `2025-03-26` | `mcp_http_server.py`<br>`governance_catalog.py`<br>`schema_migrator.py` | **200 REST 端点**（OpenAPI 3.1.0）+ **38 MCP 只读工具 / 5 资源 / 3 Prompt** + **25 步无损迁移（33 张表）** + **5 大后台守护调度器** + Prometheus `/metrics` + Alertmanager 双向工单 + Grafana v4 + 离线加密同步 |
 | 3 | **零安装局域网只读 Web 运维大盘** | 原生 HTML5/CSS3/ES6 + SSE 实时事件流 + CSP 加固 | `web_dashboard.py`（路由 `GET /dashboard`） | 浏览器直开零安装：实时告警流、健康/合规/主备/当班/固件 KPI 卡片、台账按标签/状态/关键词联动筛选、**6 个侧边抽屉**（巡检日报、审计摘要、SLA 升级、固件整改计划、历史归档检索、屏柜 SLA/MTTR）+ Grafana v4 JSON 一键下载 |
 | 4 | **HarmonyOS Next 配套应用（CamLedger Pro & NetOps Desk）** | HarmonyOS Next · ArkTS / ArkUI (`@kit.NetworkKit`, `@kit.ArkData`, `@kit.AbilityKit`) | `harmonyos/entry/src/main/ets/` | **6 个完整页面** + 统一 `OpsGovernanceClient` / `OpsAlertStreamClient` + 持久化多主机与离线快照降级存储 `OpsHostStore` |
 
@@ -38,7 +38,7 @@
 │  + RealtimeAlertHub (SSE) -> AlertOutboundBridge -> WeCom / DingTalk / Feishu           │
 ├─────────────────────────────────────────────────────────────────────────────────────────┤
 │           OpsRepository (Single Non-Reentrant threading.Lock + SQLite WAL)              │
-│       schema_migrator.py (24 Idempotent Migrations -> 33 Relational + FTS5 Tables)      │
+│       schema_migrator.py (25 Idempotent Migrations -> 33 Relational + FTS5 Tables)      │
 └─────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -996,4 +996,6 @@ CREATE TABLE thermal_profiles (
 
 9. **P419 · Windows 安装、升级与安全卸载（Windows CI #12 已通过）**：每用户 Inno Setup 安装、运行中互斥标记、绿色目录保护、同目录升级、保留业务数据、自启所有权与恢复快捷方式；CI 实编译并验证安装生命周期。
 
-10. **P420 · Windows 桌面响应式布局与高 DPI（源码已实现，待本轮 Windows CI）**：操作栏自动换行、十页滚动及标签导航、表格字号适配、抓图表单滚动、窗口位置/最大化记忆与失效屏幕恢复、无托盘退出保护；新增 Qt 多缩放系数矩阵。
+10. **P420 · Windows 桌面响应式布局与高 DPI（Windows CI #14 已通过）**：操作栏自动换行、十页滚动及标签导航、表格字号适配、抓图表单滚动、窗口位置/最大化记忆与失效屏幕恢复、无托盘退出保护；新增 Qt 多缩放系数矩阵。
+
+11. **P421 · Windows 台账分页与关键词检索（源码已实现，待 Windows CI）**：迁移 #25 追加活跃记录/状态游标索引；GET /api/v1/cameras 可选 limit=1..500、after_id、q，不带分页参数保持全量兼容；关键词按屏柜、通道、名称、IP 字面匹配，total 为实时筛选总数；桌面每页 50/100/200/500、前后翻页、刷新重置游标。全量 CSV 导出不受影响。分页不是跨请求快照，数据变化后可重新查询。

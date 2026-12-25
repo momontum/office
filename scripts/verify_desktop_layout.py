@@ -13,7 +13,7 @@ from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication, QLayout, QMainWindow, QMessageBox, QPushButton, QScrollArea, QTabWidget, QTableWidget, QWidget
 from desktop.app_config import ConfigStore, WorkbenchConfig
 from desktop.main_app import launch_desktop_gui, start_embedded_server
-from desktop.ops_dashboard_widgets import CameraCaptureDialog, OpsWorkbenchController
+from desktop.ops_dashboard_widgets import CameraCaptureDialog, CameraLedgerWidget, OpsWorkbenchController
 from desktop.ui_layout import FlowLayout
 
 
@@ -87,6 +87,27 @@ def main() -> None:
                             assert table.alternatingRowColors()
                             assert table.horizontalHeader().minimumSectionSize() >= 44
                         checked.append((width, index))
+                ledger = window.findChild(CameraLedgerWidget)
+                assert ledger is not None
+                with repo._lock:
+                    repo._conn.executemany(
+                        "INSERT INTO camera_ledger(cabinet,channel_no,camera_name,ip_address) VALUES (?,?,?,?)",
+                        [("P421", str(i), f"Camera {i}", f"10.0.0.{i}") for i in range(1, 121)],
+                    )
+                    repo._conn.commit()
+                ledger.page_size_combo.setCurrentText("50")
+                ledger.refresh_table()
+                assert ledger.table.rowCount() == 50 and ledger.next_button.isEnabled()
+                first_id = int(ledger.table.item(0, 0).text())
+                ledger.next_button.click()
+                assert int(ledger.table.item(0, 0).text()) > first_id and ledger.prev_button.isEnabled()
+                ledger.next_button.click()
+                assert ledger.table.rowCount() == 20 and not ledger.next_button.isEnabled()
+                ledger.prev_button.click()
+                assert ledger.table.rowCount() == 50
+                ledger.keyword_input.setText("Camera 120")
+                ledger.refresh_table()
+                assert ledger.table.rowCount() == 1 and not ledger.prev_button.isEnabled()
                 dialog = CameraCaptureDialog(
                     OpsWorkbenchController(f"http://127.0.0.1:{server.server_port}"), [], window)
                 # No device selected, no HTTP request; ensure fields are in scrollable content.
@@ -110,7 +131,7 @@ def main() -> None:
             if errors:
                 raise errors[0]
             assert len(checked) == 30
-            print(f"P420 desktop layout verified: {len(checked)} tab/size checks, scale={os.environ.get('QT_SCALE_FACTOR', '1')}, window placement, camera dialog")
+            print(f"P420/P421 desktop layout and pagination verified: {len(checked)} tab/size checks, scale={os.environ.get('QT_SCALE_FACTOR', '1')}, window placement, camera dialog")
         finally:
             server.shutdown()
             worker.join(timeout=5)

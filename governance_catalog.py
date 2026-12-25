@@ -37,7 +37,7 @@ GOVERNANCE_ENDPOINTS: Tuple[EndpointContract, ...] = (
     EndpointContract("GOV-07", "GET", "/api/v1/governance/summary", "governance", "治理大盘汇总指标", True, "lan_only", "P206"),
 
     # 3. Camera Ledger & Cabinet Mapping (10)
-    EndpointContract("CAM-01", "GET", "/api/v1/cameras", "ledger", "按汇集屏柜/状态查询摄像头台账", True, "lan_only", "P203"),
+    EndpointContract("CAM-01", "GET", "/api/v1/cameras", "ledger", "按汇集屏柜/状态查询摄像头台账（支持游标分页和关键词）", True, "lan_only", "P203"),
     EndpointContract("CAM-02", "GET", "/api/v1/cameras/{id}", "ledger", "查询单个摄像头详情", True, "lan_only", "P206"),
     EndpointContract("CAM-03", "POST", "/api/v1/cameras", "ledger", "新增摄像头台账记录", False, "bearer_admin", "P206"),
     EndpointContract("CAM-04", "PUT", "/api/v1/cameras/{id}", "ledger", "更新摄像头台账与备注", False, "bearer_admin", "P206"),
@@ -354,6 +354,16 @@ def export_openapi_spec(version: str = APP_VERSION) -> Dict[str, Any]:
                 "403": {"description": "Forbidden (LAN IP or Origin guard blocked)"},
             },
         }
+        if ep.id == "CAM-01":
+            op["parameters"] = [
+                {"name": "cabinet", "in": "query", "schema": {"type": "string"}},
+                {"name": "status", "in": "query", "schema": {"type": "string"}},
+                {"name": "q", "in": "query", "description": "Literal substring in cabinet, channel, name or IP; enables pagination", "schema": {"type": "string", "maxLength": 128}},
+                {"name": "limit", "in": "query", "description": "Enables bounded pagination", "schema": {"type": "integer", "minimum": 1, "maximum": 500, "default": 100}},
+                {"name": "after_id", "in": "query", "description": "Exclusive cursor; use next_after_id from previous page", "schema": {"type": "integer", "minimum": 0, "maximum": 9223372036854775807, "default": 0}},
+            ]
+            op["responses"]["200"]["description"] = "Legacy full list without pagination parameters; otherwise returns total, items, returned, limit, after_id, has_more and next_after_id."
+            op["responses"]["400"] = {"description": "Invalid camera page parameters"}
         if ep.auth.startswith("bearer_"):
             op["security"] = [{"BearerAuth": []}]
         paths.setdefault(ep.path, {})[method_lower] = op

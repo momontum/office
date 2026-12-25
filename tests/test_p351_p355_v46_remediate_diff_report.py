@@ -50,7 +50,7 @@ def test_p352_p353_federation_diff_markdown_and_compliance_summary():
         assert "# 联邦同步快照差异对比简报" in md
 
         cs = ctrl.get_compliance_summary()
-        assert cs["ok"] is True and cs["schema_version"] == 24 and "quality_score" in cs
+        assert cs["ok"] is True and cs["schema_version"] == 25 and "quality_score" in cs
     finally:
         srv.shutdown(); srv.server_close(); repo.close()
 

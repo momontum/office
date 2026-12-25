@@ -622,6 +622,11 @@ def _m024_runbook_auto_triggers_v5_6(conn: sqlite3.Connection) -> None:
     )
 
 
+def _m025_camera_pagination_indexes(conn: sqlite3.Connection) -> None:
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_camera_active_id ON camera_ledger(id) WHERE deleted_at IS NULL")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_camera_active_status_id ON camera_ledger(status, id) WHERE deleted_at IS NULL")
+
+
 MIGRATIONS: Tuple[Tuple[int, str, MigrationFn], ...] = (
     (1, "001_core_tables_v4_2_compat", _m001_core_tables),
     (2, "002_camera_custom_attrs_json", _m002_custom_attrs_column),
@@ -647,6 +652,7 @@ MIGRATIONS: Tuple[Tuple[int, str, MigrationFn], ...] = (
     (22, "022_oncall_and_firmware_v5_1", _m022_oncall_and_firmware_v5_1),
     (23, "023_report_archives_and_camera_tags_v5_4", _m023_report_archives_and_camera_tags_v5_4),
     (24, "024_runbook_auto_triggers_v5_6", _m024_runbook_auto_triggers_v5_6),
+    (25, "025_camera_pagination_indexes", _m025_camera_pagination_indexes),
 )
 
 
