@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import ntpath
 import subprocess
 import sys
 from typing import Dict, Optional, Protocol
@@ -114,6 +115,20 @@ class AutoStartManager:
 
     def get_command(self) -> Optional[str]:
         return self.backend.get_value(self.app_name)
+
+    def owns_executable(self, executable_path: Optional[str] = None) -> bool:
+        """Recognize only a quoted executable recorded by this installation."""
+        command = (self.get_command() or "").strip()
+        if not command.startswith('"'):
+            return False
+        closing_quote = command.find('"', 1)
+        if closing_quote <= 1 or (len(command) > closing_quote + 1 and not command[closing_quote + 1].isspace()):
+            return False
+        return ntpath.normcase(ntpath.normpath(command[1:closing_quote])) == ntpath.normcase(
+            ntpath.normpath(executable_path or sys.executable))
+
+    def disable_owned(self, executable_path: Optional[str] = None) -> bool:
+        return self.disable() if self.owns_executable(executable_path) else False
 
     def enable(
         self,

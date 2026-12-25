@@ -44,7 +44,7 @@ jobs:
 
       - name: Verify Windows dashboard, camera, and release contracts
         run: |
-          python -m unittest tests.test_p412_dashboard_readiness tests.test_p413_client_coordination tests.test_p414_route_dispatch tests.test_p415_camera_integration tests.test_p416_capture_workbench tests.test_p417_windows_release tests.test_p418_local_recovery -v
+          python -m unittest tests.test_p412_dashboard_readiness tests.test_p413_client_coordination tests.test_p414_route_dispatch tests.test_p415_camera_integration tests.test_p416_capture_workbench tests.test_p417_windows_release tests.test_p418_local_recovery tests.test_p419_windows_installer -v
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node scripts/verify_web_dashboard.mjs
 
@@ -141,6 +141,25 @@ jobs:
           }
           $lines | Set-Content -Encoding utf8 dist/Office-Windows-x64-SHA256SUMS.txt
 
+      - name: Compile Inno Setup Windows x64 installer
+        shell: pwsh
+        run: |
+          $compiler = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+          if ($compiler) { $iscc = $compiler.Source }
+          else { $iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe" }
+          if (-not (Test-Path -LiteralPath $iscc)) { throw "Inno Setup 6 compiler is missing on Windows runner" }
+          & $iscc packaging/momontum_office_setup.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Verify Windows installer, upgrade and uninstall
+        timeout-minutes: 8
+        shell: pwsh
+        run: |
+          $setup = "dist/installer/MomontumOpsWorkbench-Setup-v${{ steps.version.outputs.version }}-win64.exe"
+          ./scripts/verify_windows_installer.ps1 -InstallerPath $setup -ExpectedVersion "${{ steps.version.outputs.version }}"
+          $checksum = "$((Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant())  $([IO.Path]::GetFileName($setup))"
+          $checksum | Add-Content -Encoding utf8 dist/Office-Windows-x64-SHA256SUMS.txt
+
       - name: Generate GA Release SHA-256 Manifest
         run: |
           python scripts/generate_release_manifest.py
@@ -165,5 +184,15 @@ jobs:
           name: Office-v${{ steps.version.outputs.version }}-Windows-x64-Portable
           path: |
             dist/Office-v${{ steps.version.outputs.version }}-Windows-x64.zip
+            dist/Office-Windows-x64-SHA256SUMS.txt
+          if-no-files-found: error
+
+
+      - name: Upload verified Windows installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: Office-v${{ steps.version.outputs.version }}-Windows-x64-Installer
+          path: |
+            dist/installer/MomontumOpsWorkbench-Setup-v${{ steps.version.outputs.version }}-win64.exe
             dist/Office-Windows-x64-SHA256SUMS.txt
           if-no-files-found: error

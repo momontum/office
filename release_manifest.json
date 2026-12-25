@@ -1,8 +1,8 @@
 {
   "release": "v5.8.0",
-  "generated_at": "2026-12-25T08:17:23Z",
-  "file_count": 188,
-  "total_bytes": 1858590,
+  "generated_at": "2026-12-25T09:08:20Z",
+  "file_count": 192,
+  "total_bytes": 1881088,
   "files": [
     {
       "path": ".gitattributes",
@@ -16,8 +16,8 @@
     },
     {
       "path": "AGENTS.md",
-      "size_bytes": 6894,
-      "sha256": "425cc3ae4ad30d4a172931058de7c23e3ce64f186d3a5c2a386613cb855be21c"
+      "size_bytes": 6911,
+      "sha256": "486f73e974971c221cffa1fcf0fc17b076b8389c6c2d808a8b65ec7b2971cc70"
     },
     {
       "path": "CHANGELOG.md",
@@ -26,8 +26,8 @@
     },
     {
       "path": "README.md",
-      "size_bytes": 6861,
-      "sha256": "8e2d4a58a4a75c3639de3486be83686ecef6bf6b643431d55384fdfab1ddd5c6"
+      "size_bytes": 7473,
+      "sha256": "b8d1c8e5aead7c804bd4d06b64e53d237a6a54587c390a44b40618149e47a80c"
     },
     {
       "path": "admin_auth.py",
@@ -301,8 +301,8 @@
     },
     {
       "path": "perf_baseline_report.json",
-      "size_bytes": 1377,
-      "sha256": "d243532acee5006133d836d0e7bc837fc2579c06d2ca78d2deed3a4d3e38546d"
+      "size_bytes": 1379,
+      "sha256": "62a73908c625f50f1ebfdce7fa00f421924aa261e545aa767f3716f8c5e5e523"
     },
     {
       "path": "periodic_ops_report.py",
@@ -431,8 +431,8 @@
     },
     {
       "path": ".github/workflows/build-windows-exe.yml",
-      "size_bytes": 7800,
-      "sha256": "595ac7528bc3d15f8f1426dfbb4952e8ca504e22816fe193d07b91f541ed5141"
+      "size_bytes": 9342,
+      "sha256": "87b8f31903bb53539bef10d19d1f481ab8ccebdebdf7a2cbcb287605fe2ae176"
     },
     {
       "path": "desktop/__init__.py",
@@ -445,9 +445,14 @@
       "sha256": "2e6ccffbb0c6ef4dc9f7e36eb83aa8379aad22c299ce46a94acb8ee9d6c1fad0"
     },
     {
+      "path": "desktop/install_guard.py",
+      "size_bytes": 1576,
+      "sha256": "817333b7ae95e6b37f7653fa48e64e0705e22d279c9d42caaf23e62ff8c6d278"
+    },
+    {
       "path": "desktop/main_app.py",
-      "size_bytes": 18133,
-      "sha256": "84ca53bef43d581eff70c0ac6ec1d28fe4547392227edbc3698024cfd00cb200"
+      "size_bytes": 18983,
+      "sha256": "3589110a29d4b746ded901bc75fc819eff5d426f35a161bbec2bfe43d7eeb07b"
     },
     {
       "path": "desktop/ops_dashboard_widgets.py",
@@ -461,8 +466,8 @@
     },
     {
       "path": "desktop/win_autostart.py",
-      "size_bytes": 4674,
-      "sha256": "234e540aac6ca5c577983b5ad5d22156dcdf28aab6a37609a9300cd305f1c04d"
+      "size_bytes": 5466,
+      "sha256": "016f3d1e1c14b07151e93148cbb6f726a52e07ccca8cc2244e29a6a681c8b5df"
     },
     {
       "path": "docs/CAMERA_INTEGRATION.md",
@@ -471,8 +476,8 @@
     },
     {
       "path": "docs/CODEX_MASTER_HANDOVER.md",
-      "size_bytes": 88319,
-      "sha256": "bf14495978af4b0613935d13e214d64b39b88a7ab0614e1bd1942196b7599397"
+      "size_bytes": 88587,
+      "sha256": "596e509b5e6a1dede5d489296a91e2b1c834e3e8ab1299df505b0cedecb6b7a7"
     },
     {
       "path": "docs/FINAL_SIGNOFF_P201_P248.md",
@@ -496,8 +501,8 @@
     },
     {
       "path": "docs/PERFORMANCE_BASELINE.md",
-      "size_bytes": 908,
-      "sha256": "49a4e3e5b6debbe3b257c82e8706b09549d641f21ead4310f443004f36ba9178"
+      "size_bytes": 911,
+      "sha256": "46293ffb208243e41efd10a9dae54bbbb54dd3ab25a57b54e112ee76fcca0578"
     },
     {
       "path": "docs/V5_0_0_RELEASE_OVERVIEW.md",
@@ -511,8 +516,8 @@
     },
     {
       "path": "docs/WINDOWS_OPS_MANUAL.md",
-      "size_bytes": 6861,
-      "sha256": "8670a18eba0b75dab23f8c897103f34e090671d83619744f60131ffb78b3c0cb"
+      "size_bytes": 8127,
+      "sha256": "a2cfb66ded008e05130303bb81c659e247024b458e8f78a309b38eeeb09a536f"
     },
     {
       "path": "docs/openapi_v5_7_0.json",
@@ -570,14 +575,19 @@
       "sha256": "4d036869239eb400533f02fdcdb594c09ee050f6362f901efcb862604ba968e3"
     },
     {
+      "path": "packaging/INSTALL_NOTICE.txt",
+      "size_bytes": 870,
+      "sha256": "0e946e2811039399d058f9fb1e282da6b2b485c92fda8a2319368b0e31411245"
+    },
+    {
       "path": "packaging/momontum_office.spec",
-      "size_bytes": 3571,
-      "sha256": "f81962da071c29747d9e2bf02b97b317036fb2fb724dbe5d6a6357631c570434"
+      "size_bytes": 3604,
+      "sha256": "a85ab87b6a2907a42687e1675546374e6d31288370fc38ca068aabe2192e5562"
     },
     {
       "path": "packaging/momontum_office_setup.iss",
-      "size_bytes": 1905,
-      "sha256": "c3182703020a0a1d0184ede318b46368d5cb261a1b114d19eae4dfd081f51b83"
+      "size_bytes": 3970,
+      "sha256": "6c013f8834f4b697c74b7ddf048629fdf32d74cd509b5e6a9f5ff500c22e19e2"
     },
     {
       "path": "packaging/windows_version_info.txt",
@@ -678,6 +688,11 @@
       "path": "scripts/verify_windows_exe.ps1",
       "size_bytes": 6724,
       "sha256": "981d53a9d33eaf5c3fbdfed23dab08b3dd1f9fdbca470b315b3638d9569e9e4f"
+    },
+    {
+      "path": "scripts/verify_windows_installer.ps1",
+      "size_bytes": 8961,
+      "sha256": "e0a0ca10ec325b2e48903b74c89bc0859ec61730f2c7e58be444e3448592433a"
     },
     {
       "path": "tests/__init__.py",
@@ -943,6 +958,11 @@
       "path": "tests/test_p418_local_recovery.py",
       "size_bytes": 7567,
       "sha256": "8b581b9c62ffd0856ee134160f7e9eda2875098677c1022b06bef2790355230c"
+    },
+    {
+      "path": "tests/test_p419_windows_installer.py",
+      "size_bytes": 3641,
+      "sha256": "34b291ca68f6ceb7947194b1e5fb711a772b0984e0510f35649b1325e0b9a223"
     }
   ]
 }

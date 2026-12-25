@@ -9,6 +9,14 @@
 - 新生产数据库默认无演示相机、温度及知识库记录。需要演示必须显式指定尚不存在的隔离库，例如 `MomontumOpsWorkbench.exe --demo --db demo-new.sqlite3`。
 - 解压 ZIP 内 `SHA256SUMS.txt` 为内容校验清单，CI 另提供 EXE 和 ZIP 文件 SHA-256；哈希不是代码签名。
 
+### P419 Windows 安装版
+
+- 运行安装包 `MomontumOpsWorkbench-Setup-v5.8.0-win64.exe`，默认当前用户安装，无需管理员提权。程序位于 `%LOCALAPPDATA%\Programs\MomontumOpsWorkbench`，数据默认仍在 `%LOCALAPPDATA%\MomontumOpsWorkbench`。
+- 新版本安装程序与当前版本进程通过 Windows 会话内互斥标记协调，运行中拒绝升级/卸载；较旧版本没有此标记，仍须手动完全退出，安装器使用 Windows Restart Manager 检测占用文件，不强制终止。
+- 升级前使用 P418 创建完整备份。保持原安装目录，不覆盖绿色版、不要选择业务数据目录。安装器不会自动启动 Office 或注册开机自启；自启由软件内设置管理。
+- 在开始菜单可打开主程序、独立恢复工具或卸载器。卸载保留标准数据目录和安装目录中的非安装文件（旧版数据库、配置等），不删除其他位置的备份。旧安装器可能留下历史自启删除记录，卸载旧版前请记录其自启配置。
+- 安装包为未签名候选版本，CI 使用隔离 Windows runner 验证安装、运行中拦截、同目录升级、卸载和数据保留。未对现场 Windows 10 硬件或旧版各版本安装器做完整升级矩阵。
+
 ### P418 本地完整备份与恢复（先彻底退出 Office）
 
 绿色版双击 `Open-Office-Recovery.cmd`，也可在 PowerShell 执行 `Start-Process .\MomontumOpsWorkbench.exe -ArgumentList '--recovery'` 打开独立工具。选择真实数据库、配置、ZIP 保存位置。若没有配置，可明确使用默认配置。

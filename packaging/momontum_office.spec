@@ -98,6 +98,7 @@ a = Analysis(
         'desktop.ops_dashboard_widgets',
         'desktop.win_autostart',
         'desktop.app_config',
+        'desktop.install_guard',
     ],
     hookspath=[],
     hooksconfig={},

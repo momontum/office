@@ -7,11 +7,15 @@
 - **红外测温可观测性**：原生暴露 Prometheus `/metrics`，一键导出 Alertmanager 规则 YAML 与 Grafana Top-5 热点看板 JSON。
 - 本项目仅交付 Windows 桌面软件；保留原有鸿蒙目录作为历史兼容源码，不再开发、构建或将其作为发布门禁。
 
-## v5.8.0 Windows 候选发行（P417）
+## v5.8.0 Windows 候选发行（P417–P419）
 
 CI 同时构建独立 EXE 和 `Office-v5.8.0-Windows-x64.zip`，校验 Windows 文件属性、运行时、OpenAPI、MCP 版本及绿色版解压启动。绿色版完整解压至可写目录，双击 EXE，数据保存在同目录 `data/`；独立 EXE 默认使用 `%LOCALAPPDATA%\MomontumOpsWorkbench`。保留已识别的旧库；若同时发现多个数据目录，停止启动并要求明确指定 `--config` 和 `--db`，不自动合并或覆盖。
 
 新建生产库不再自动填入演示相机及假温度；请导入真实台账。需要隔离演示时，明确执行 `MomontumOpsWorkbench.exe --demo --db demo-new.sqlite3`，该路径必须不存在。升级前彻底关闭程序并备份完整数据库、配置和快照，替换程序文件，不覆盖数据目录。本轮候选构建不等于已正式发行或签名。P418 新增独立完整备份/校验/恢复工具：关闭 Office 后双击绿色版 `Open-Office-Recovery.cmd` 或传入 `--recovery`，恢复仅写入新目录；完整包未加密且未脱敏，须妥善保护。详见 [Windows 运维手册](docs/WINDOWS_OPS_MANUAL.md)。
+
+### Windows 安装版（P419）
+
+CI 新增 Inno Setup 每用户安装包 `MomontumOpsWorkbench-Setup-v5.8.0-win64.exe`。默认程序目录为 `%LOCALAPPDATA%\Programs\MomontumOpsWorkbench`，与业务数据目录分离。安装和升级不打包、不迁移、不删除用户数据库；升级前请使用 P418 完整备份并退出 Office（包括托盘）。安装包不主动启用自启，应用内设置仍可使用。卸载仅清理安装文件与属于该安装路径的自启项，保留数据。P419 安装包必须通过真实安装、升级、卸载门禁方可交付，未作代码签名。
 
 ## 快速开始
 

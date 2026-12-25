@@ -14,6 +14,7 @@ from app_version import APP_VERSION
 from admin_auth import AdminAuthManager
 from desktop.app_config import ConfigStore, WorkbenchConfig, resolve_config_location, resolve_database_location
 from desktop.win_autostart import AutoStartManager
+from desktop.install_guard import hold_install_guard
 from mcp_http_server import OpsGovernanceHttpServer, OpsRepository
 from security_headers import SecurityPolicy
 
@@ -144,7 +145,7 @@ def launch_desktop_gui(
     top_bar = QHBoxLayout()
     lbl_srv = QLabel(f"治理/MCP 服务: {base_url}")
     chk_autostart = QCheckBox("开机自启(最小化到托盘)")
-    chk_autostart.setChecked(autostart.is_enabled() or cfg.autostart_enabled)
+    chk_autostart.setChecked(autostart.owns_executable())
     lbl_auth = QLabel("当前身份: 只读访客")
     lbl_auth.setStyleSheet("color: #455A64; font-weight: bold;")
     btn_auth = QPushButton("管理员登录")
@@ -162,13 +163,25 @@ def launch_desktop_gui(
     root_layout.addLayout(top_bar)
 
     def _toggle_autostart(checked: bool) -> None:
-        if checked:
-            autostart.enable(minimized_to_tray=True, host=cfg.host, port=cfg.port,
-                             config_path=os.path.abspath(cfg_store.config_path), db_path=active_db_path)
-        else:
-            autostart.disable()
-        cfg.autostart_enabled = checked
-        cfg_store.save(cfg)
+        try:
+            if checked:
+                if autostart.is_enabled() and not autostart.owns_executable():
+                    if QMessageBox.question(window, "确认", "已存在其他 Office 路径的自启设置。是否改为当前程序？") != QMessageBox.Yes:
+                        return
+                autostart.enable(minimized_to_tray=True, host=cfg.host, port=cfg.port,
+                                 config_path=os.path.abspath(cfg_store.config_path), db_path=active_db_path)
+            else:
+                autostart.disable_owned()
+            cfg.autostart_enabled = autostart.owns_executable()
+            cfg_store.save(cfg)
+        except (OSError, ValueError) as exc:
+            QMessageBox.warning(window, "自启设置失败", str(exc))
+        finally:
+            chk_autostart.blockSignals(True)
+            try:
+                chk_autostart.setChecked(autostart.owns_executable())
+            finally:
+                chk_autostart.blockSignals(False)
 
     def _refresh_auth_label() -> None:
         if controller.is_admin_authenticated:
@@ -329,6 +342,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     recovery.add_argument("--restore-local", metavar="ZIP", help="恢复完整备份到新的独立目录")
     parser.add_argument("--restore-dir", help="恢复目标目录，必须尚不存在")
     args = parser.parse_args(argv)
+    if not hold_install_guard():
+        parser.error("Office 安装程序正在运行，请完成安装并关闭安装窗口后再启动。")
     if args.restore_dir and not args.restore_local:
         parser.error("--restore-dir 仅用于 --restore-local")
     if args.recovery or args.backup_local or args.verify_local_backup or args.restore_local:

@@ -1,4 +1,4 @@
-# AGENTS.md — Codex Engineering Guide for `momontum/office` (`v5.8.0` Windows candidate, P1–P418)
+# AGENTS.md — Codex Engineering Guide for `momontum/office` (`v5.8.0` Windows candidate, P1–P419)
 
 This repository contains the complete **Windows 10 x64 Desktop Operations & Maintenance Workbench (`momontum/office`)**, its **200-endpoint LAN Governance & Streamable HTTP MCP Core Server**, its **Zero-Install LAN Read-Only Web Dashboard (`/dashboard`)**, and historical ArkTS/ArkUI compatibility sources. **Only Windows desktop is an active deliverable; do not develop/build HarmonyOS or block Windows release on mobile validation.**
 
@@ -30,7 +30,7 @@ Windows packaging & verification:
 ```powershell
 pyinstaller --clean --noconfirm packaging/momontum_office.spec
 pwsh ./scripts/verify_windows_exe.ps1 -ExePath dist/MomontumOpsWorkbench.exe -Port 18765
-# Optional Inno Setup 6 installer:
+# Inno Setup 6 installer (Windows CI release gate):
 iscc packaging\momontum_office_setup.iss
 ```
 
