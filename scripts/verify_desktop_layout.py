@@ -54,13 +54,17 @@ def main() -> None:
                 assert tabs.count() == 10 and tabs.usesScrollButtons()
                 # Independent control test: same items wrap into more rows at narrower width.
                 host = QWidget()
-                flow = FlowLayout(host)
+                flow = FlowLayout()
+                host.setLayout(flow)
                 for i in range(6):
                     flow.addWidget(QPushButton(f"操作 {i} - 测试按钮"))
                 assert flow.heightForWidth(300) > flow.heightForWidth(1440)
                 host.resize(320, flow.heightForWidth(320))
                 host.show()
                 app.processEvents()
+                # Explicitly exercise the layout algorithm; offscreen platforms may
+                # defer layout requests from a newly shown auxiliary window.
+                flow.setGeometry(host.rect())
                 assert check_flow(flow) == 6
                 host.close()
                 for width, height in [(640, 480), (1024, 640), (1520, 900)]:
@@ -72,6 +76,10 @@ def main() -> None:
                         app.processEvents()
                         page = tabs.widget(index)
                         assert isinstance(page, QScrollArea) and page.widgetResizable()
+                        # Activate the visible page's actual layout before comparing
+                        # item geometry; do not assign its toolbar geometry in tests.
+                        page.widget().layout().activate()
+                        app.processEvents()
                         flows = [layout for layout in page.findChildren(QLayout) if isinstance(layout, FlowLayout)]
                         assert flows, index
                         assert sum(check_flow(layout) for layout in flows) > 0

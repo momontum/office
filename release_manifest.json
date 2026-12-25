@@ -1,8 +1,8 @@
 {
   "release": "v5.8.0",
-  "generated_at": "2026-12-25T09:42:03Z",
+  "generated_at": "2026-12-25T09:44:58Z",
   "file_count": 196,
-  "total_bytes": 1900096,
+  "total_bytes": 1900613,
   "files": [
     {
       "path": ".gitattributes",
@@ -301,8 +301,8 @@
     },
     {
       "path": "perf_baseline_report.json",
-      "size_bytes": 1374,
-      "sha256": "9bc46f80e4cadd48485dccea790f4a66714cd59f52022afb8da5dc3c848cbd67"
+      "size_bytes": 1376,
+      "sha256": "71b4fa0d3554bd8fda4afa05663880a64f3ade302939f6acc9d15dcd67b39d28"
     },
     {
       "path": "periodic_ops_report.py",
@@ -511,8 +511,8 @@
     },
     {
       "path": "docs/PERFORMANCE_BASELINE.md",
-      "size_bytes": 906,
-      "sha256": "d65758039eb4cea594f8824f283639ff3bd68d58c9eccfcaebd76fc03f0da97f"
+      "size_bytes": 908,
+      "sha256": "f4defadbfa70331c57ddd5b56d175ac01a919a843abb51cc9aab160cd389bea8"
     },
     {
       "path": "docs/V5_0_0_RELEASE_OVERVIEW.md",
@@ -676,8 +676,8 @@
     },
     {
       "path": "scripts/verify_desktop_layout.py",
-      "size_bytes": 5282,
-      "sha256": "f62fe03adb792ea3b6a4875ab12c3eb5cfd20ca5ddea08a7759e0189f4f3b17b"
+      "size_bytes": 5795,
+      "sha256": "6d319cd2da557e04de289535e8f940172bdae3b398ad2a0168f762b4fb07a087"
     },
     {
       "path": "scripts/verify_desktop_startup.py",
