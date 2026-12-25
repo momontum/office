@@ -1,8 +1,8 @@
 {
   "release": "v5.8.0",
-  "generated_at": "2026-12-25T13:44:19Z",
+  "generated_at": "2026-12-25T13:46:14Z",
   "file_count": 202,
-  "total_bytes": 1978699,
+  "total_bytes": 1978674,
   "files": [
     {
       "path": ".gitattributes",
@@ -431,8 +431,8 @@
     },
     {
       "path": ".github/workflows/build-windows-exe.yml",
-      "size_bytes": 9842,
-      "sha256": "77710d4f8e859550cbb15eb0eb2b266fae6cf3dd092866ea35c8ba1b0f2fcd86"
+      "size_bytes": 9817,
+      "sha256": "704dbafc4f12ae877aecc2dd0f819a21e5b3cd96c13358ca213ba7beb07826e3"
     },
     {
       "path": "desktop/__init__.py",
