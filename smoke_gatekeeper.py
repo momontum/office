@@ -309,7 +309,7 @@ def run_smoke_gate(base_url: str) -> Dict[str, Any]:
                 rep = migrated_repo.migration_report
                 ok = (
                     rep["up_to_date"]
-                    and rep["current_version"] == 25
+                    and rep["current_version"] == 26
                     and bool(rep["backup_file"]) and os.path.exists(rep["backup_file"])
                     and len(cams) == 1 and cams[0]["camera_name"] == "旧版红外01"
                     and len(kbs) == 1
@@ -1386,7 +1386,7 @@ def run_smoke_gate(base_url: str) -> Dict[str, Any]:
     def check_system_migrations_endpoint():
         c, _, raw = _http_call(f"{base_url}/api/v1/system/migrations")
         d = json.loads(raw) if c == 200 else {}
-        ok = c == 200 and d.get("current_version") == 25 and d.get("up_to_date") is True
+        ok = c == 200 and d.get("current_version") == 26 and d.get("up_to_date") is True
         return ok, f"status={c}, ver={d.get('current_version')}"
 
     def check_mcp_24th_tool_failover_history():
@@ -1485,7 +1485,7 @@ def run_smoke_gate(base_url: str) -> Dict[str, Any]:
         c_rep, _, r_rep = _http_call(f"{base_url}/api/v1/federation/sync/diff/report?format=markdown")
         c_cs, _, r_cs = _http_call(f"{base_url}/api/v1/system/compliance-summary")
         cs = json.loads(r_cs) if c_cs == 200 else {}
-        ok = c_rep == 200 and "# 联邦同步快照差异对比简报" in r_rep.decode("utf-8") and c_cs == 200 and cs.get("schema_version") == 25
+        ok = c_rep == 200 and "# 联邦同步快照差异对比简报" in r_rep.decode("utf-8") and c_cs == 200 and cs.get("schema_version") == 26
         return ok, f"rep={c_rep}, cs={c_cs}, ver={cs.get('schema_version')}"
 
     def check_tray_actions_includes_compliance():

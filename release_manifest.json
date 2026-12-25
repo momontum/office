@@ -1,8 +1,8 @@
 {
   "release": "v5.8.0",
-  "generated_at": "2026-12-25T13:15:38Z",
-  "file_count": 200,
-  "total_bytes": 1960239,
+  "generated_at": "2026-12-25T13:28:47Z",
+  "file_count": 201,
+  "total_bytes": 1966116,
   "files": [
     {
       "path": ".gitattributes",
@@ -17,7 +17,7 @@
     {
       "path": "AGENTS.md",
       "size_bytes": 6911,
-      "sha256": "567e96f2e2b8007bfc87d428947eaa70a72c53f6fe0fee62d0f96cde8bf9cf40"
+      "sha256": "d4b62e1c289449fec97b019a8159e7804414caefc040db3ce58c0d7fe11ad391"
     },
     {
       "path": "CHANGELOG.md",
@@ -196,8 +196,8 @@
     },
     {
       "path": "ir_trend_analyzer.py",
-      "size_bytes": 6052,
-      "sha256": "0937369bb01aab2a39991d80bb123752530601df0cfe143cfcb17b45c6d6a881"
+      "size_bytes": 6288,
+      "sha256": "a26091f7b98e910bfb24d43f8adbb2dbaafecec7020672b2fbb9abd7dcd5a3dd"
     },
     {
       "path": "kb_fts_search.py",
@@ -241,8 +241,8 @@
     },
     {
       "path": "mcp_http_server.py",
-      "size_bytes": 75715,
-      "sha256": "aeeef172f923baad8ee2428d3a7f4bd6d9860f8997ee6bc68b40ab1c68948e70"
+      "size_bytes": 75723,
+      "sha256": "5adad3573f3c6a70e84a341ad8a32625835e014ac8e4b0b41eba2bef54d11c17"
     },
     {
       "path": "mcp_resources_prompts.py",
@@ -301,8 +301,8 @@
     },
     {
       "path": "perf_baseline_report.json",
-      "size_bytes": 1381,
-      "sha256": "e0bf29c4380e12713deb54b1a5807f1dd5b71866576ed140d4caa9be3a6c4b5c"
+      "size_bytes": 1380,
+      "sha256": "112286302221b9384179548c3e26c4d2e0f85e918ce30d94eae1aa6a8e393be0"
     },
     {
       "path": "periodic_ops_report.py",
@@ -356,8 +356,8 @@
     },
     {
       "path": "schema_migrator.py",
-      "size_bytes": 27354,
-      "sha256": "69d31cf752a4d701329a5f72caf57e43613d873eb16ee83ba45bd7d215a42746"
+      "size_bytes": 27965,
+      "sha256": "dada6a3cb7e2fa1260faab434fcec6b6bce009c1da3abfbfff36ff2f369edb9f"
     },
     {
       "path": "security_audit_suite.py",
@@ -377,7 +377,7 @@
     {
       "path": "smoke_gatekeeper.py",
       "size_bytes": 134592,
-      "sha256": "91281c98c9727c11abcb4047360f35942187d50894d74d817701c481f24bd2fa"
+      "sha256": "02fc9e31d3fe6a126ef17cb1381033c98f3d40139fdad842a69f0de2ef25f0bf"
     },
     {
       "path": "support_bundle.py",
@@ -491,8 +491,8 @@
     },
     {
       "path": "docs/CODEX_MASTER_HANDOVER.md",
-      "size_bytes": 90377,
-      "sha256": "e42f71eb302de98f831509819ae21a1702c584f4ded64ba6039e9cb277416664"
+      "size_bytes": 90842,
+      "sha256": "797ed0ea02fd87534be5b89da58d7bd9e3e7ebb678d00c7d1cc904f9ca0b0b2a"
     },
     {
       "path": "docs/FINAL_SIGNOFF_P201_P248.md",
@@ -516,8 +516,8 @@
     },
     {
       "path": "docs/PERFORMANCE_BASELINE.md",
-      "size_bytes": 913,
-      "sha256": "e40e5574547598557be6485a143e949047af736a7fc51d3f7372589a212e60ae"
+      "size_bytes": 911,
+      "sha256": "ce93f19e840a0e45c228f5cde2405dbcfbe9de8221bb2000e6210564a1730db5"
     },
     {
       "path": "docs/V5_0_0_RELEASE_OVERVIEW.md",
@@ -882,7 +882,7 @@
     {
       "path": "tests/test_p351_p355_v46_remediate_diff_report.py",
       "size_bytes": 2722,
-      "sha256": "ff0fb456786df738ff82a55289ff258ceb3a0b945b90d706427449cb301934a9"
+      "sha256": "0f0e3941704c4b00701c77f979f0396304bce0c81b4828e8115bc467858428ce"
     },
     {
       "path": "tests/test_p356_p360_v47_150_endpoints_milestone.py",
@@ -991,8 +991,8 @@
     },
     {
       "path": "tests/test_p421_camera_pagination.py",
-      "size_bytes": 4829,
-      "sha256": "ccf379cd5c15ab05d43537cce579fc0db7c824b84287ef3d085afdc9b780bc8e"
+      "size_bytes": 4833,
+      "sha256": "2917964736ab33fd87f9e29c586f480067d9ca4b0d900b84c0bae7f492a565f9"
     },
     {
       "path": "tests/test_p422_camera_batch.py",
@@ -1003,6 +1003,11 @@
       "path": "tests/test_p423_ledger_spreadsheet.py",
       "size_bytes": 6797,
       "sha256": "eb6e4f2443734d8b223dd8a43e1f47704a0b3e6345a5855af20ff371c7b3fe0e"
+    },
+    {
+      "path": "tests/test_p424_monitoring_performance.py",
+      "size_bytes": 4556,
+      "sha256": "bfb2cda6ec6e8a563c6234d60178152a37a592c87a3d39969d1c119854d2ac68"
     }
   ]
 }

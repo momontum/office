@@ -627,6 +627,16 @@ def _m025_camera_pagination_indexes(conn: sqlite3.Connection) -> None:
     conn.execute("CREATE INDEX IF NOT EXISTS idx_camera_active_status_id ON camera_ledger(status, id) WHERE deleted_at IS NULL")
 
 
+def _m026_ir_monitoring_indexes(conn: sqlite3.Connection) -> None:
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_ir_hotspots_temperature ON ir_hotspots(max_temp_c DESC)")
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_ir_hotspots_alert_temperature "
+        "ON ir_hotspots(max_temp_c DESC) WHERE max_temp_c >= threshold_c"
+    )
+    # SQLite appends the rowid to each index, preserving sample ID order within each camera.
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_ir_hotspots_camera_order ON ir_hotspots(camera_name)")
+
+
 MIGRATIONS: Tuple[Tuple[int, str, MigrationFn], ...] = (
     (1, "001_core_tables_v4_2_compat", _m001_core_tables),
     (2, "002_camera_custom_attrs_json", _m002_custom_attrs_column),
@@ -653,6 +663,7 @@ MIGRATIONS: Tuple[Tuple[int, str, MigrationFn], ...] = (
     (23, "023_report_archives_and_camera_tags_v5_4", _m023_report_archives_and_camera_tags_v5_4),
     (24, "024_runbook_auto_triggers_v5_6", _m024_runbook_auto_triggers_v5_6),
     (25, "025_camera_pagination_indexes", _m025_camera_pagination_indexes),
+    (26, "026_ir_monitoring_indexes", _m026_ir_monitoring_indexes),
 )
 
 

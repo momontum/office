@@ -310,7 +310,7 @@ class OpsRepository:
             rows = self._conn.execute(
                 f"SELECT camera_name, cabinet, max_temp_c, threshold_c, sampled_at, "
                 f"CASE WHEN max_temp_c >= threshold_c THEN 1 ELSE 0 END AS is_alert "
-                f"FROM ir_hotspots {where} ORDER BY max_temp_c DESC LIMIT ?",
+                f"FROM ir_hotspots {where} ORDER BY max_temp_c DESC, id ASC LIMIT ?",
                 (safe_limit,),
             ).fetchall()
         return [dict(r) for r in rows]

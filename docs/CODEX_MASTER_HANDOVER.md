@@ -11,7 +11,7 @@
 | 序号 | 应用/子系统名称 | 目标平台与技术栈 | 入口文件 / 目录 | 当前核心形态 |
 | :---: | :--- | :--- | :--- | :--- |
 | 1 | **momontum/office Windows 桌面运维工作台** | Windows 10 x64 · Python 3.10+ · PySide6 · PyInstaller · Inno Setup 6 | `desktop/main_app.py`<br>`desktop/ops_dashboard_widgets.py` | **10 标签页 GUI** + 系统托盘常驻 + 免 UAC 注册表自启 + `--headless` 后台守护模式 + PowerShell NSSM/TaskScheduler 服务脚本 |
-| 2 | **局域网治理、可观测性与 MCP 核心服务端** | Python 3.10+ 标准库 HTTP/TLS · SQLite WAL (FTS5) · Streamable HTTP MCP `2025-03-26` | `mcp_http_server.py`<br>`governance_catalog.py`<br>`schema_migrator.py` | **200 REST 端点**（OpenAPI 3.1.0）+ **38 MCP 只读工具 / 5 资源 / 3 Prompt** + **25 步无损迁移（33 张表）** + **5 大后台守护调度器** + Prometheus `/metrics` + Alertmanager 双向工单 + Grafana v4 + 离线加密同步 |
+| 2 | **局域网治理、可观测性与 MCP 核心服务端** | Python 3.10+ 标准库 HTTP/TLS · SQLite WAL (FTS5) · Streamable HTTP MCP `2025-03-26` | `mcp_http_server.py`<br>`governance_catalog.py`<br>`schema_migrator.py` | **200 REST 端点**（OpenAPI 3.1.0）+ **38 MCP 只读工具 / 5 资源 / 3 Prompt** + **26 步无损迁移（33 张表）** + **5 大后台守护调度器** + Prometheus `/metrics` + Alertmanager 双向工单 + Grafana v4 + 离线加密同步 |
 | 3 | **零安装局域网只读 Web 运维大盘** | 原生 HTML5/CSS3/ES6 + SSE 实时事件流 + CSP 加固 | `web_dashboard.py`（路由 `GET /dashboard`） | 浏览器直开零安装：实时告警流、健康/合规/主备/当班/固件 KPI 卡片、台账按标签/状态/关键词联动筛选、**6 个侧边抽屉**（巡检日报、审计摘要、SLA 升级、固件整改计划、历史归档检索、屏柜 SLA/MTTR）+ Grafana v4 JSON 一键下载 |
 | 4 | **HarmonyOS Next 配套应用（CamLedger Pro & NetOps Desk）** | HarmonyOS Next · ArkTS / ArkUI (`@kit.NetworkKit`, `@kit.ArkData`, `@kit.AbilityKit`) | `harmonyos/entry/src/main/ets/` | **6 个完整页面** + 统一 `OpsGovernanceClient` / `OpsAlertStreamClient` + 持久化多主机与离线快照降级存储 `OpsHostStore` |
 
@@ -38,7 +38,7 @@
 │  + RealtimeAlertHub (SSE) -> AlertOutboundBridge -> WeCom / DingTalk / Feishu           │
 ├─────────────────────────────────────────────────────────────────────────────────────────┤
 │           OpsRepository (Single Non-Reentrant threading.Lock + SQLite WAL)              │
-│       schema_migrator.py (25 Idempotent Migrations -> 33 Relational + FTS5 Tables)      │
+│       schema_migrator.py (26 Idempotent Migrations -> 33 Relational + FTS5 Tables)      │
 └─────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -173,7 +173,7 @@
 | `.github/workflows/build-windows-exe.yml` | 4051 | GitHub Actions 自动化 CI/CD：回归测试 + 154 项门禁 + 性能基线 + Windows `.exe` 构建与产物上传 |
 | `pyproject.toml` | 586 | Python 项目元数据与依赖声明（`version = "5.7.0"`） |
 
-## 4. SQLite WAL 数据库设计与全部 24 步迁移（33 张表）
+## 4. SQLite WAL 数据库设计与全部 26 步迁移（33 张表）
 
 ### 4.1 迁移历史 (`schema_migrator.py`)
 
@@ -203,6 +203,8 @@
 | #22 | `022_oncall_and_firmware_v5_1` | `_m022_oncall_and_firmware_v5_1` |
 | #23 | `023_report_archives_and_camera_tags_v5_4` | `_m023_report_archives_and_camera_tags_v5_4` |
 | #24 | `024_runbook_auto_triggers_v5_6` | `_m024_runbook_auto_triggers_v5_6` |
+| #25 | `025_camera_pagination_indexes` | `_m025_camera_pagination_indexes` |
+| #26 | `026_ir_monitoring_indexes` | `_m026_ir_monitoring_indexes` |
 
 ### 4.2 全量数据表 DDL（33 张表，运行期实时导出的权威结构）
 
@@ -1002,4 +1004,6 @@ CREATE TABLE thermal_profiles (
 
 12. **P422 · Windows 台账批量编辑与安全撤销（Windows CI #16 已通过）**：本页 Ctrl/Shift 多选 1–50 条，支持状态、备注替换或清空；管理员预览差异并确认，预览摘要绑定操作者、选中记录全快照与修订号，提交事务同时保存修订。撤销最近一次批次时校验最新修订及完整记录摘要，一项冲突整批拒绝；不会复活软删除记录。沿用 POST /api/v1/cameras 的 batch_action=preview/commit/undo 扩展，不增加端点或迁移，不破坏原新增接口。GUI 撤销按钮仅保留当前窗口最后一次批次 ID；服务端修订持久化，原单条回滚接口不允许直接回滚批次修订。
 
-13. **P423 · Windows 台账 Excel 导入与导出**：桌面生成 .xlsx 模板及全量台账，按文本保存字段，保留扩展列和备注置尾。导入第一张工作表，校验表头、列数与单元格类型，沿用原管理员 CSV 预检和原子提交。用户确认时提交已预检的同一份内容。
+13. **P423 · Windows 台账 Excel 导入与导出（Windows CI #17 已通过）**：桌面生成 .xlsx 模板及全量台账，按文本保存字段，保留扩展列和备注置尾。导入第一张工作表，校验表头、列数与单元格类型，沿用原管理员 CSV 预检和原子提交。用户确认时提交已预检的同一份内容。
+
+14. **P424 · 大规模红外监控查询优化**：迁移 #26 为温度排行和越限排行分别建索引，同时按摄像头和采样写入顺序流式统计温升。趋势查询达到摄像头数量上限后停止读取后续设备。保留原有排序、返回字段和采样。

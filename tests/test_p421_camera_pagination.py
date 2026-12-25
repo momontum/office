@@ -72,12 +72,12 @@ class CameraPaginationTest(unittest.TestCase):
         conn = sqlite3.connect(":memory:")
         try:
             conn.execute("CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY, name TEXT, applied_at TEXT)")
-            for version, name, fn in MIGRATIONS[:-1]:
+            for version, name, fn in MIGRATIONS[:24]:
                 fn(conn)
                 conn.execute("INSERT INTO schema_migrations VALUES (?,?,?)", (version, name, "now"))
             conn.execute("INSERT INTO camera_ledger(cabinet,channel_no,camera_name,ip_address) VALUES ('A','1','X','127.0.0.1')")
             conn.commit()
-            self.assertEqual(apply_migrations(conn)["newly_applied"], [25])
+            self.assertEqual(apply_migrations(conn)["newly_applied"], [25, 26])
             self.assertEqual(apply_migrations(conn)["newly_applied"], [])
             self.assertEqual(conn.execute("SELECT count(*) FROM camera_ledger").fetchone()[0], 1)
             plan = conn.execute("EXPLAIN QUERY PLAN SELECT id FROM camera_ledger WHERE deleted_at IS NULL AND status=? AND id>? ORDER BY id LIMIT 101", ("online", 0)).fetchall()
