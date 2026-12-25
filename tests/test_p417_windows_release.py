@@ -39,7 +39,7 @@ class WindowsReleaseTest(unittest.TestCase):
 
     def test_portable_independent_of_launch_directory_and_legacy_conflicts(self):
         with tempfile.TemporaryDirectory() as tmp:
-            base = Path(tmp)
+            base = Path(tmp).resolve()
             exe = base / "portable" / EXE_NAME
             exe.parent.mkdir()
             other = base / "unrelated"
@@ -71,7 +71,7 @@ class WindowsReleaseTest(unittest.TestCase):
 
     def test_standalone_default_uses_local_appdata(self):
         with tempfile.TemporaryDirectory() as tmp:
-            base = Path(tmp)
+            base = Path(tmp).resolve()
             exe = base / "installed" / EXE_NAME
             exe.parent.mkdir()
             cwd = base / "cwd"

@@ -1,8 +1,8 @@
 {
   "release": "v5.8.0",
-  "generated_at": "2026-12-25T01:49:28Z",
+  "generated_at": "2026-12-25T07:30:13Z",
   "file_count": 185,
-  "total_bytes": 1829603,
+  "total_bytes": 1829628,
   "files": [
     {
       "path": ".gitattributes",
@@ -296,8 +296,8 @@
     },
     {
       "path": "perf_baseline_report.json",
-      "size_bytes": 1376,
-      "sha256": "c1664ce37c806231eb97b593c9fdb605015401e7007f88814bd9ca32feb97b3e"
+      "size_bytes": 1378,
+      "sha256": "ef03c6d707e815541ee9fd501e41882b0c9e6c8f7020861c680b68e23d0fb466"
     },
     {
       "path": "periodic_ops_report.py",
@@ -486,8 +486,8 @@
     },
     {
       "path": "docs/PERFORMANCE_BASELINE.md",
-      "size_bytes": 907,
-      "sha256": "e8286b8ca903ec074461f4e521f1393fe9674e8dc74a3196da09732443001941"
+      "size_bytes": 910,
+      "sha256": "90ff1c559b3a890760150c74d4ae48f65188ef381fdd4a42babc09ce4fde4fc9"
     },
     {
       "path": "docs/V5_0_0_RELEASE_OVERVIEW.md",
@@ -926,8 +926,8 @@
     },
     {
       "path": "tests/test_p417_windows_release.py",
-      "size_bytes": 6703,
-      "sha256": "fd32189d516d56ebb0b1260b012ee4b437185c0e10bbcc92fe04a705bd67c8a3"
+      "size_bytes": 6723,
+      "sha256": "c962d3b596be2b31e117eed9d6c0c94047a4ce4c1bf65afd04a8d69f1e77c416"
     }
   ]
 }
