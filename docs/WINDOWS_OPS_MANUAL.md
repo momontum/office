@@ -51,7 +51,7 @@ Start-Process .\MomontumOpsWorkbench.exe -Wait -PassThru -ArgumentList '--restor
 
 ```powershell
 python -m pip install --upgrade pip
-pip install PySide6 pytest pyinstaller
+pip install PySide6 pytest pyinstaller "openpyxl>=3.1,<4" "defusedxml>=0.7,<1"
 ```
 
 ## 2. 安全防线与管理员凭据
@@ -62,10 +62,10 @@ pip install PySide6 pytest pyinstaller
 
 ## 3. 摄像头台账模板与导入规范
 
-1. 在桌面端「摄像头台账管理」标签页点击 **导出模板(备注置尾)**，或调用 `GET /api/v1/cameras/export/template?custom_fields=安装高度,供电方式`。
-2. 导出文件采用 **UTF-8 BOM** 编码，Windows Excel 双击直接打开无中文乱码。
-3. **强制列序**：`汇集屏柜, 通道号, 摄像头名称, IP地址, 在线状态, [自定义扩展列...], 备注` —— **`备注` 必须位于最后一列**，否则预校验接口返回 `422 REMARK_NOT_LAST`。
-4. 导入采用 `BEGIN IMMEDIATE` 原子事务，任何一行 IP 非法或汇集屏柜通道重复均整批回滚。
+1. 在「摄像头台账管理」点击 **导出模板(备注置尾)**。在「实时告警与多节点联邦」点击 **导出全量台账**。两处都可保存为 Excel（.xlsx）或 UTF-8 BOM CSV。
+2. 首行依次填写汇集屏柜、通道号、摄像头名称、IP地址、在线状态及自定义列，最后一列为备注。在线状态接受 online 或 offline。通道号如有前导零，请在 Excel 中以文本填写。
+3. 管理员点击 **导入 Excel / CSV** 并选择文件。Excel 读取第一张工作表，单次最多 10,000 个数据行、128 列，转成 CSV 后不能超过 1 MiB。含公式、错误值或日期格式数值的单元格需要先转为文本。
+4. 查看通过预检的样例和总数，再确认提交。屏柜与通道组合重复、IP 无效或列数不一致时，预检会标明问题。提交时重新校验，同一批记录在一个事务里写入。
 
 ## 4. 红外测温 Prometheus / Alertmanager / Grafana 接入
 

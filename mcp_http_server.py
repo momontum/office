@@ -271,18 +271,27 @@ class OpsRepository:
         return [(r[0], r[1]) for r in rows]
 
     def preview_and_commit_csv(self, csv_bytes: bytes, *, commit: bool, mode: str = "insert_only") -> Dict[str, Any]:
-        existing = self.existing_cabinet_channels() if mode == "insert_only" else []
-        report = preview_csv_import(csv_bytes, existing_cabinet_channels=existing)
-        payload = report.to_dict()
-        if not commit:
-            return payload
-        if not report.valid:
-            payload["committed"] = False
-            return payload
+        if mode not in ("insert_only", "upsert"):
+            return {"valid": False, "committed": False, "issues": [
+                {"row_number": 0, "field": "mode", "code": "INVALID_IMPORT_MODE", "message": "不支持的导入模式"}]}
         with self._lock:
-            tx = commit_import_transaction(self._conn, report.normalized_rows, mode=mode)
-        payload.update(tx)
-        return payload
+            # Match the transaction's duplicate check, including soft-deleted records.
+            existing = self._conn.execute(
+                "SELECT cabinet, channel_no FROM camera_ledger"
+            ).fetchall() if mode == "insert_only" else []
+            report = preview_csv_import(csv_bytes, existing_cabinet_channels=existing)
+            payload = report.to_dict()
+            if commit:
+                payload["committed"] = False
+                if report.valid:
+                    try:
+                        payload.update(commit_import_transaction(self._conn, report.normalized_rows, mode=mode))
+                    except sqlite3.IntegrityError:
+                        payload["valid"] = False
+                        payload["issues"].append({
+                            "row_number": 0, "field": "rows", "code": "IMPORT_CONFLICT",
+                            "message": "台账记录存在冲突，本次导入已回滚，请重新预检"})
+            return payload
 
     def query_cabinet_stats(self) -> List[Dict[str, Any]]:
         with self._lock:

@@ -10,8 +10,9 @@ from unittest.mock import patch
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
 
 from PySide6.QtCore import QItemSelectionModel, QTimer
-from PySide6.QtWidgets import QApplication, QComboBox, QDialog, QLayout, QMainWindow, QMessageBox, QPushButton, QScrollArea, QTabWidget, QTableWidget, QWidget
+from PySide6.QtWidgets import QApplication, QComboBox, QDialog, QFileDialog, QLayout, QMainWindow, QMessageBox, QPushButton, QScrollArea, QTabWidget, QTableWidget, QWidget
 from desktop.app_config import ConfigStore, WorkbenchConfig
+from desktop.ledger_spreadsheet import XLSX_FILTER
 from desktop.main_app import launch_desktop_gui, start_embedded_server
 from desktop.ops_dashboard_widgets import CameraCaptureDialog, CameraLedgerWidget, OpsWorkbenchController
 from desktop.ui_layout import FlowLayout
@@ -127,6 +128,24 @@ def main() -> None:
                         ledger.batch_undo_button.click()
                     assert not ledger.batch_undo_button.isEnabled()
                     assert all(repo.get_camera(cid)["status"] == "online" for cid in selected_ids)
+                # Verify that cancel writes nothing and confirm uses the previewed bytes.
+                workbook_path = Path(tmp) / "template.xlsx"
+                with patch.object(QFileDialog, "getSaveFileName", return_value=(str(workbook_path), XLSX_FILTER)), patch.object(QMessageBox, "information"):
+                    ledger._export_template()
+
+                def confirm_import(message):
+                    assert "共 1 条" in message.text()
+                    assert "CH-09" in message.detailedText()
+                    workbook_path.write_bytes(b"changed after preview")
+                    return QMessageBox.Yes
+
+                with patch.object(QFileDialog, "getOpenFileName", return_value=(str(workbook_path), XLSX_FILTER)), patch.object(QMessageBox, "information"):
+                    with patch.object(QMessageBox, "exec", return_value=QMessageBox.No):
+                        ledger._import_ledger()
+                    assert len(repo.query_cameras()) == 120
+                    with patch.object(QMessageBox, "exec", confirm_import):
+                        ledger._import_ledger()
+                    assert len(repo.query_cameras()) == 121
                 ledger.keyword_input.setText("Camera 120")
                 ledger.refresh_table()
                 assert ledger.table.rowCount() == 1 and not ledger.prev_button.isEnabled()
@@ -153,7 +172,7 @@ def main() -> None:
             if errors:
                 raise errors[0]
             assert len(checked) == 30
-            print(f"P420/P421/P422 desktop layout, pagination and batch edit verified: {len(checked)} tab/size checks, scale={os.environ.get('QT_SCALE_FACTOR', '1')}, window placement, camera dialog")
+            print(f"P420–P423 desktop layout and ledger workflows verified: {len(checked)} tab/size checks, scale={os.environ.get('QT_SCALE_FACTOR', '1')}, window placement, camera dialog")
         finally:
             server.shutdown()
             worker.join(timeout=5)

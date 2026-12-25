@@ -14,6 +14,8 @@ import urllib.request
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Tuple
 
+from desktop.ledger_spreadsheet import LEDGER_FILE_FILTER, load_ledger_file, save_ledger_export, save_path_with_suffix
+
 
 SCHEDULER_NAMES = {
     "patrol": "定时巡检",
@@ -366,13 +368,15 @@ class OpsWorkbenchController:
         code, _, raw = self._call(f"/api/v1/cameras/export/template{qs}")
         if code != 200:
             raise RuntimeError(f"Template export failed: HTTP {code}")
-        with open(output_path, "wb") as f:
-            f.write(raw)
+        save_ledger_export(output_path, raw)
         return output_path
 
     def import_ledger_csv(self, csv_path: str, *, commit: bool = False, mode: str = "insert_only") -> Dict[str, Any]:
-        with open(csv_path, "rb") as f:
-            raw = f.read()
+        with open(csv_path, "rb") as source:
+            raw = source.read()
+        return self.submit_ledger_import(raw, commit=commit, mode=mode)
+
+    def submit_ledger_import(self, raw: bytes, *, commit: bool = False, mode: str = "insert_only") -> Dict[str, Any]:
         endpoint = "/api/v1/cameras/import/commit" if commit else "/api/v1/cameras/import/preview"
         code, _, resp_raw = self._call(
             f"{endpoint}?mode={urllib.parse.quote(mode)}",
@@ -761,8 +765,7 @@ class OpsWorkbenchController:
         code, _, raw = self._call(f"/api/v1/cameras/export/csv{qs}")
         if code != 200:
             raise RuntimeError(f"Camera CSV export failed: HTTP {code}")
-        with open(output_path, "wb") as f:
-            f.write(raw)
+        save_ledger_export(output_path, raw)
         return output_path
 
     def export_ir_hotspots_csv(self, output_path: str, *, alerts_only: bool = False) -> str:
@@ -1909,7 +1912,7 @@ try:
                 QMessageBox.critical(self, "导出失败", str(exc))
 
     class CameraLedgerWidget(QWidget):
-        """Tab 2: 摄像头台账管理（汇集屏柜/通道号/状态筛选、单条新增/软删除、模板下载与 CSV 导入）"""
+        """Tab 2: 摄像头台账管理（汇集屏柜/通道号/状态筛选、单条新增/软删除、模板下载与 Excel/CSV 导入）"""
 
         def __init__(self, controller: OpsWorkbenchController, parent: Optional[QWidget] = None) -> None:
             super().__init__(parent)
@@ -1934,7 +1937,7 @@ try:
             self.batch_undo_button.setEnabled(False)
             self._last_batch_id = None
             btn_tpl = QPushButton("导出模板(备注置尾)")
-            btn_imp = QPushButton("导入 CSV")
+            btn_imp = QPushButton("导入 Excel / CSV")
 
             btn_query.clicked.connect(self.refresh_table)
             self.keyword_input.returnPressed.connect(self.refresh_table)
@@ -1944,7 +1947,7 @@ try:
             self.batch_edit_button.clicked.connect(self._edit_batch)
             self.batch_undo_button.clicked.connect(self._undo_batch)
             btn_tpl.clicked.connect(self._export_template)
-            btn_imp.clicked.connect(self._import_csv)
+            btn_imp.clicked.connect(self._import_ledger)
 
             for w in (self.cabinet_input, self.keyword_input, self.status_combo, btn_query, btn_add, btn_del, self.batch_edit_button, self.batch_undo_button, btn_tpl, btn_imp):
                 bar.addWidget(w)
@@ -2166,28 +2169,71 @@ try:
                 QMessageBox.warning(self, "删除失败", json.dumps(res, ensure_ascii=False))
 
         def _export_template(self) -> None:
-            path, _ = QFileDialog.getSaveFileName(self, "保存台账模板", "camera_ledger_template.csv", "CSV (*.csv)")
+            path, selected = QFileDialog.getSaveFileName(
+                self, "保存台账模板", "camera_ledger_template.xlsx", LEDGER_FILE_FILTER)
             if not path:
                 return
             try:
+                path = save_path_with_suffix(path, selected)
                 self.controller.download_ledger_template(path, custom_fields=["安装高度", "供电方式"])
-                QMessageBox.information(self, "导出成功", f"标准模板（固定备注置尾）已保存至:\n{path}")
+                QMessageBox.information(self, "导出成功", f"台账模板已保存。\n{path}")
             except Exception as exc:
                 QMessageBox.critical(self, "导出失败", str(exc))
 
-        def _import_csv(self) -> None:
+        def _import_ledger(self) -> None:
             if not self._ensure_admin():
                 return
-            path, _ = QFileDialog.getOpenFileName(self, "选择待导入台账 CSV", "", "CSV (*.csv)")
+            path, _ = QFileDialog.getOpenFileName(self, "选择待导入台账", "", LEDGER_FILE_FILTER)
             if not path:
                 return
-            prev = self.controller.import_ledger_csv(path, commit=False)
-            if not prev.get("valid"):
-                QMessageBox.warning(self, "预校验未通过", json.dumps(prev.get("issues", []), ensure_ascii=False, indent=2))
+            try:
+                raw = load_ledger_file(path)
+                preview = self.controller.submit_ledger_import(raw)
+            except Exception as exc:
+                QMessageBox.warning(self, "预检失败", str(exc))
                 return
-            res = self.controller.import_ledger_csv(path, commit=True)
-            QMessageBox.information(self, "导入完成", f"成功写入 {res.get('inserted', 0)} 条台账记录。")
+            if preview.get("http_status") != 200 or preview.get("valid") is not True:
+                self._show_import_failure("预检未通过", preview)
+                return
+
+            confirm = QMessageBox(self)
+            confirm.setWindowTitle("确认导入台账")
+            confirm.setTextFormat(Qt.PlainText)
+            confirm.setText(f"预检通过，共 {preview['total_rows']} 条。确认新增这些记录？")
+            confirm.setDetailedText("\n".join(
+                f"第 {row['row_number']} 行  {row['cabinet']} / {row['channel_no']}  "
+                f"{row['camera_name']}  {row['ip_address']}"[:400]
+                for row in preview["preview_sample"]))
+            confirm.setStandardButtons(QMessageBox.Yes | QMessageBox.No)
+            confirm.setDefaultButton(QMessageBox.No)
+            if confirm.exec() != QMessageBox.Yes:
+                return
+            try:
+                result = self.controller.submit_ledger_import(raw, commit=True)
+            except Exception:
+                QMessageBox.warning(self, "导入结果待核对", "服务端响应中断，请刷新台账核对后再操作。")
+                return
+            if result.get("http_status") != 200 or result.get("committed") is not True:
+                self._show_import_failure("提交未完成", result)
+                return
             self.refresh_table()
+            QMessageBox.information(self, "导入完成", f"已新增 {result['inserted']} 条台账记录。")
+
+        def _show_import_failure(self, title: str, result: Dict[str, Any]) -> None:
+            issues = result.get("issues", [])
+            message = QMessageBox(self)
+            message.setIcon(QMessageBox.Warning)
+            message.setWindowTitle(title)
+            message.setTextFormat(Qt.PlainText)
+            if issues:
+                message.setText(f"共发现 {len(issues)} 项问题，请查看详情并修改源文件。")
+                lines = [issue["message"][:500] for issue in issues[:100]]
+                if len(issues) > 100:
+                    lines.append("当前展示前 100 项。")
+                message.setDetailedText("\n".join(lines))
+            else:
+                message.setText(f"服务端返回 HTTP {result['http_status']}，请检查登录状态和文件大小。")
+            message.exec()
 
     class OpsKnowledgeBaseWidget(QWidget):
         """Tab 3: 运维问题与解决方案知识库管理"""
@@ -2553,7 +2599,7 @@ try:
             btn_retry = QPushButton("重放失败队列")
             btn_run_bak = QPushButton("立即自动热备一次")
             btn_exp_cab = QPushButton("导出屏柜汇总报表(CSV)")
-            btn_exp_cam = QPushButton("导出全量台账(CSV)")
+            btn_exp_cam = QPushButton("导出全量台账")
             btn_refresh = QPushButton("刷新")
 
             btn_toggle_bridge.clicked.connect(self._toggle_bridge)
@@ -2634,10 +2680,15 @@ try:
                 QMessageBox.information(self, "导出成功", f"已保存至: {out}")
 
         def _export_cameras_csv(self) -> None:
-            out, _ = QFileDialog.getSaveFileName(self, "导出全量摄像头台账", "camera_ledger_export.csv", "CSV (*.csv)")
+            out, selected = QFileDialog.getSaveFileName(
+                self, "导出全量摄像头台账", "camera_ledger_export.xlsx", LEDGER_FILE_FILTER)
             if out:
-                self.controller.export_cameras_csv(out)
-                QMessageBox.information(self, "导出成功", f"已保存至(备注置尾): {out}")
+                try:
+                    out = save_path_with_suffix(out, selected)
+                    self.controller.export_cameras_csv(out)
+                    QMessageBox.information(self, "导出成功", f"台账已保存。\n{out}")
+                except Exception as exc:
+                    QMessageBox.warning(self, "导出失败", str(exc))
 
     class ShiftHandoverWidget(QWidget):
         """Tab 8: 值班员交接班日志、未闭环事项自动继承与联邦周期同步"""

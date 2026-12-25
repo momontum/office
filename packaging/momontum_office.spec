@@ -101,6 +101,8 @@ a = Analysis(
         'desktop.install_guard',
         'desktop.window_placement',
         'desktop.ui_layout',
+        'desktop.ledger_spreadsheet',
+        'defusedxml.ElementTree',
     ],
     hookspath=[],
     hooksconfig={},

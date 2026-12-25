@@ -26,7 +26,7 @@ CI 新增 Inno Setup 每用户安装包 `MomontumOpsWorkbench-Setup-v5.8.0-win64
 使用 Python 3.10 或更高版本，在项目根目录执行。桌面端首次启动时会提示为本机 `admin` 设置密码。没有预设的登录密码，旧库已有账号会保留。升级已有部署时请先在本机更换旧版演示账号的密码，再启用局域网监听。
 
 ```powershell
-python -m pip install PySide6
+python -m pip install PySide6 "openpyxl>=3.1,<4" "defusedxml>=0.7,<1"
 python -m desktop.main_app
 ```
 

@@ -7,7 +7,7 @@ import ipaddress
 import json
 import sqlite3
 from dataclasses import asdict, dataclass, field
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 
 CORE_HEADERS: Tuple[str, ...] = (
@@ -114,14 +114,35 @@ def preview_csv_import(
     existing_cabinet_channels: Optional[Sequence[Tuple[str, str]]] = None,
 ) -> ImportPreviewReport:
     """解析并校验 CSV 台账文件，检查必填项、IP 合法性、通道冲突及表尾“备注”规范。"""
-    text = csv_bytes.decode("utf-8-sig")
-    reader = csv.DictReader(io.StringIO(text))
-    raw_headers = [h.strip() for h in (reader.fieldnames or []) if h is not None]
+    try:
+        text = csv_bytes.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        issue = RowIssue(0, "file", "INVALID_ENCODING", "请将 CSV 保存为 UTF-8 编码")
+        return ImportPreviewReport(False, 0, 0, 0, [], [], [issue], [])
 
+    reader = csv.reader(io.StringIO(text, newline=""), strict=True)
+    try:
+        raw_headers = [header.strip() for header in next(reader, [])]
+        return _preview_csv_rows(reader, raw_headers, existing_cabinet_channels)
+    except csv.Error:
+        issue = RowIssue(max(1, reader.line_num), "row", "INVALID_CSV", "CSV 引号格式无效或单元格过长")
+        return ImportPreviewReport(False, 0, 0, 0, [], [], [issue], [])
+
+
+def _preview_csv_rows(
+    reader: Iterable[List[str]],
+    raw_headers: List[str],
+    existing_cabinet_channels: Optional[Sequence[Tuple[str, str]]],
+) -> ImportPreviewReport:
     issues: List[RowIssue] = []
     if not raw_headers:
         issues.append(RowIssue(0, "header", "EMPTY_HEADER", "模板缺少表头行"))
         return ImportPreviewReport(False, 0, 0, 0, [], [], issues, [])
+
+    if not all(raw_headers):
+        issues.append(RowIssue(1, "header", "EMPTY_COLUMN_NAME", "表头包含空白列名"))
+    if len(set(raw_headers)) != len(raw_headers):
+        issues.append(RowIssue(1, "header", "DUPLICATE_HEADERS", "表头包含重复列名"))
 
     missing_core = [h for h in CORE_HEADERS if h not in raw_headers]
     if missing_core:
@@ -140,11 +161,16 @@ def preview_csv_import(
     total_rows = 0
     error_row_nums = set()
 
-    for idx, raw_row in enumerate(reader, start=2):
-        # 跳过完全空行
-        if not any((v or "").strip() for v in raw_row.values()):
+    for idx, values in enumerate(reader, start=2):
+        if not any(value.strip() for value in values):
             continue
         total_rows += 1
+        if len(values) != len(raw_headers):
+            issues.append(RowIssue(idx, "row", "COLUMN_COUNT_MISMATCH",
+                                   f"第 {idx} 行有 {len(values)} 列，表头有 {len(raw_headers)} 列"))
+            error_row_nums.add(idx)
+            continue
+        raw_row = dict(zip(raw_headers, values))
         row_ok = True
 
         cabinet = (raw_row.get("汇集屏柜") or "").strip()
