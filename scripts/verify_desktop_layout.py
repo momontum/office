@@ -9,8 +9,8 @@ from unittest.mock import patch
 
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
 
-from PySide6.QtCore import QTimer
-from PySide6.QtWidgets import QApplication, QLayout, QMainWindow, QMessageBox, QPushButton, QScrollArea, QTabWidget, QTableWidget, QWidget
+from PySide6.QtCore import QItemSelectionModel, QTimer
+from PySide6.QtWidgets import QApplication, QComboBox, QDialog, QLayout, QMainWindow, QMessageBox, QPushButton, QScrollArea, QTabWidget, QTableWidget, QWidget
 from desktop.app_config import ConfigStore, WorkbenchConfig
 from desktop.main_app import launch_desktop_gui, start_embedded_server
 from desktop.ops_dashboard_widgets import CameraCaptureDialog, CameraLedgerWidget, OpsWorkbenchController
@@ -43,7 +43,8 @@ def main() -> None:
         store = ConfigStore(str(Path(tmp) / "config.json"))
         cfg = WorkbenchConfig(minimize_to_tray_on_close=False, window_bounds=[99999, 99999, 1200, 800])
         server, repo, worker = start_embedded_server(port=0, db_path=":memory:", seed_demo=False)
-        server.auth.initialize_admin(secrets.token_urlsafe(24))
+        password = secrets.token_urlsafe(24)
+        server.auth.initialize_admin(password)
 
         def inspect():
             try:
@@ -105,6 +106,27 @@ def main() -> None:
                 assert ledger.table.rowCount() == 20 and not ledger.next_button.isEnabled()
                 ledger.prev_button.click()
                 assert ledger.table.rowCount() == 50
+                # Exercise real desktop selection, preview/confirmation, commit and undo.
+                assert ledger.controller.admin_login("admin", password)
+                selected_ids = [int(ledger.table.item(i, 0).text()) for i in (0, 1)]
+                for i in (0, 1):
+                    ledger.table.selectionModel().select(
+                        ledger.table.model().index(i, 0), QItemSelectionModel.Select | QItemSelectionModel.Rows)
+                assert ledger._selected_camera_ids() == selected_ids
+                def choose_status(dlg):
+                    dlg.findChildren(QComboBox)[0].setCurrentText("offline")
+                    return QDialog.Accepted
+                with patch.object(QDialog, "exec", choose_status), patch.object(QMessageBox, "exec", return_value=QMessageBox.No):
+                    ledger._edit_batch()
+                assert all(repo.get_camera(cid)["status"] == "online" for cid in selected_ids)
+                with patch.object(QDialog, "exec", choose_status), patch.object(QMessageBox, "exec", return_value=QMessageBox.Yes), patch.object(QMessageBox, "information"):
+                    ledger.batch_edit_button.click()
+                    assert ledger.batch_undo_button.isEnabled()
+                    assert all(repo.get_camera(cid)["status"] == "offline" for cid in selected_ids)
+                    with patch.object(QMessageBox, "question", return_value=QMessageBox.Yes):
+                        ledger.batch_undo_button.click()
+                    assert not ledger.batch_undo_button.isEnabled()
+                    assert all(repo.get_camera(cid)["status"] == "online" for cid in selected_ids)
                 ledger.keyword_input.setText("Camera 120")
                 ledger.refresh_table()
                 assert ledger.table.rowCount() == 1 and not ledger.prev_button.isEnabled()
@@ -131,7 +153,7 @@ def main() -> None:
             if errors:
                 raise errors[0]
             assert len(checked) == 30
-            print(f"P420/P421 desktop layout and pagination verified: {len(checked)} tab/size checks, scale={os.environ.get('QT_SCALE_FACTOR', '1')}, window placement, camera dialog")
+            print(f"P420/P421/P422 desktop layout, pagination and batch edit verified: {len(checked)} tab/size checks, scale={os.environ.get('QT_SCALE_FACTOR', '1')}, window placement, camera dialog")
         finally:
             server.shutdown()
             worker.join(timeout=5)

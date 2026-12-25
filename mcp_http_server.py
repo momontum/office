@@ -54,7 +54,7 @@ from failover_history_service import FailoverStateController
 from federation_merge_service import apply_encrypted_sync_with_strategy
 from ledger_quality_audit import run_ledger_quality_audit
 from federation_sync_scheduler import FederationSyncScheduler, list_federation_snapshots, save_federation_snapshot
-from ledger_history_service import list_ledger_revisions, record_ledger_revision, rollback_ledger_revision
+from ledger_history_service import apply_camera_batch, list_ledger_revisions, record_ledger_revision, rollback_ledger_revision
 from backup_service import export_sanitized_backup_zip, inspect_sqlite_meta
 from outbound_notifier import OutboundNotifierManager
 from crud_domain_service import (
@@ -238,6 +238,10 @@ class OpsRepository:
             if res and before:
                 record_ledger_revision(self._conn, camera_id=camera_id, op="update", actor="api", snapshot=before)
             return res
+
+    def apply_camera_batch(self, body: Dict[str, Any], *, actor: str) -> Dict[str, Any]:
+        with self._lock:
+            return apply_camera_batch(self._conn, body, actor=actor)
 
     def delete_camera(self, camera_id: int) -> bool:
         with self._lock:

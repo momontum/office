@@ -332,6 +332,21 @@ class OpsWorkbenchController:
             raise RuntimeError("Invalid camera pagination metadata")
         return data
 
+    def camera_batch_preview(self, camera_ids: List[int], changes: Dict[str, Any]) -> Dict[str, Any]:
+        _, result = self._call_json("/api/v1/cameras", method="POST", payload={
+            "batch_action": "preview", "camera_ids": camera_ids, "changes": changes})
+        return result
+
+    def camera_batch_commit(self, camera_ids: List[int], changes: Dict[str, Any], preview_token: str) -> Dict[str, Any]:
+        _, result = self._call_json("/api/v1/cameras", method="POST", payload={
+            "batch_action": "commit", "camera_ids": camera_ids, "changes": changes, "preview_token": preview_token})
+        return result
+
+    def camera_batch_undo(self, batch_id: str) -> Dict[str, Any]:
+        _, result = self._call_json("/api/v1/cameras", method="POST", payload={
+            "batch_action": "undo", "batch_id": batch_id})
+        return result
+
     def create_camera(self, payload: Dict[str, Any]) -> Dict[str, Any]:
         _, data = self._call_json("/api/v1/cameras", method="POST", payload=payload)
         return data
@@ -1914,6 +1929,10 @@ try:
             btn_query = QPushButton("查询")
             btn_add = QPushButton("新增点位")
             btn_del = QPushButton("软删除选中")
+            self.batch_edit_button = QPushButton("批量编辑")
+            self.batch_undo_button = QPushButton("撤销最近批次")
+            self.batch_undo_button.setEnabled(False)
+            self._last_batch_id = None
             btn_tpl = QPushButton("导出模板(备注置尾)")
             btn_imp = QPushButton("导入 CSV")
 
@@ -1922,16 +1941,19 @@ try:
             self.cabinet_input.returnPressed.connect(self.refresh_table)
             btn_add.clicked.connect(self._open_add_dialog)
             btn_del.clicked.connect(self._delete_selected)
+            self.batch_edit_button.clicked.connect(self._edit_batch)
+            self.batch_undo_button.clicked.connect(self._undo_batch)
             btn_tpl.clicked.connect(self._export_template)
             btn_imp.clicked.connect(self._import_csv)
 
-            for w in (self.cabinet_input, self.keyword_input, self.status_combo, btn_query, btn_add, btn_del, btn_tpl, btn_imp):
+            for w in (self.cabinet_input, self.keyword_input, self.status_combo, btn_query, btn_add, btn_del, self.batch_edit_button, self.batch_undo_button, btn_tpl, btn_imp):
                 bar.addWidget(w)
             layout.addLayout(bar)
 
             self.table = QTableWidget(0, 7)
             self.table.setHorizontalHeaderLabels(["ID", "汇集屏柜", "通道号", "摄像头名称", "IP地址", "在线状态", "备注"])
             self.table.setSelectionBehavior(QTableWidget.SelectRows)
+            self.table.setSelectionMode(QTableWidget.ExtendedSelection)
             self.table.setEditTriggers(QTableWidget.NoEditTriggers)
             prepare_table(self.table)
             layout.addWidget(self.table)
@@ -2038,15 +2060,106 @@ try:
                 else:
                     QMessageBox.warning(self, "新增失败", json.dumps(res, ensure_ascii=False))
 
-        def _delete_selected(self) -> None:
-            row = self.table.currentRow()
-            if row < 0:
-                QMessageBox.information(self, "提示", "请先选中一条台账记录。")
+        def _selected_camera_ids(self) -> List[int]:
+            return sorted(int(self.table.item(index.row(), 0).text())
+                          for index in self.table.selectionModel().selectedRows(0))
+
+        def _edit_batch(self) -> None:
+            ids = self._selected_camera_ids()
+            if not 1 <= len(ids) <= 50:
+                QMessageBox.information(self, "批量编辑", "请在当前页选中 1–50 条记录（Ctrl / Shift 多选）。")
                 return
             if not self._ensure_admin():
                 return
-            cid = int(self.table.item(row, 0).text())
-            res = self.controller.delete_camera(cid)
+            dlg = QDialog(self)
+            dlg.setWindowTitle(f"批量编辑 · {len(ids)} 条记录")
+            form = QFormLayout(dlg)
+            status = QComboBox()
+            status.addItems(["不修改", "online", "offline"])
+            remark_mode = QComboBox()
+            remark_mode.addItems(["不修改", "替换备注（可清空）"])
+            remark = QLineEdit()
+            remark.setMaxLength(500)
+            remark.setEnabled(False)
+            remark_mode.currentIndexChanged.connect(lambda index: remark.setEnabled(index == 1))
+            form.addRow("状态", status)
+            form.addRow("备注操作", remark_mode)
+            form.addRow("新备注", remark)
+            form.addRow(QLabel("仅修改选中的本页记录，其他字段保持原样。"))
+            buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+            buttons.accepted.connect(dlg.accept)
+            buttons.rejected.connect(dlg.reject)
+            form.addRow(buttons)
+            place_window(dlg, preferred=(470, 280))
+            if dlg.exec() != QDialog.Accepted:
+                return
+            changes = {}
+            if status.currentIndex() != 0:
+                changes["status"] = status.currentText()
+            if remark_mode.currentIndex() == 1:
+                changes["remark"] = remark.text()
+            if not changes:
+                QMessageBox.information(self, "批量编辑", "未选择要修改的字段。")
+                return
+            try:
+                preview = self.controller.camera_batch_preview(ids, changes)
+                if preview.get("http_status") != 200 or preview.get("ok") is not True:
+                    raise RuntimeError(preview.get("code", "预览失败"))
+                if not preview.get("changed"):
+                    QMessageBox.information(self, "批量编辑", "所选记录无需变更。")
+                    return
+                confirm = QMessageBox(self)
+                confirm.setWindowTitle("确认批量编辑")
+                confirm.setTextFormat(Qt.PlainText)
+                confirm.setText(f"选中 {len(ids)} 条记录，实际修改 {preview['changed']} 条。是否提交？")
+                confirm.setDetailedText("\n".join(
+                    f"ID {item['id']} · {item['camera_name']}\n"
+                    f"  原值: {json.dumps(item['before'], ensure_ascii=False)}\n"
+                    f"  新值: {json.dumps(item['after'], ensure_ascii=False)}" for item in preview["items"]))
+                confirm.setStandardButtons(QMessageBox.Yes | QMessageBox.No)
+                confirm.setDefaultButton(QMessageBox.No)
+                if confirm.exec() != QMessageBox.Yes:
+                    return
+                result = self.controller.camera_batch_commit(ids, changes, preview["preview_token"])
+                if result.get("http_status") != 200 or result.get("ok") is not True:
+                    raise RuntimeError(result.get("code", "提交失败"))
+                self._last_batch_id = result["batch_id"]
+                self.batch_undo_button.setEnabled(True)
+            except Exception as exc:
+                QMessageBox.warning(self, "批量编辑未确认成功", f"{exc}\n请重新查询台账确认实际状态后再操作。")
+                return
+            self.refresh_table()
+            QMessageBox.information(self, "批量编辑完成", f"已修改 {result['changed']} 条记录。")
+
+        def _undo_batch(self) -> None:
+            if not self._last_batch_id or not self._ensure_admin():
+                return
+            if QMessageBox.question(self, "撤销批量编辑", "恢复最近一次批量编辑之前的状态和备注？若有后续修改，整批拒绝撤销。",
+                                    QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
+                return
+            try:
+                result = self.controller.camera_batch_undo(self._last_batch_id)
+                if result.get("http_status") != 200 or result.get("ok") is not True:
+                    raise RuntimeError(result.get("code", "撤销失败"))
+            except Exception as exc:
+                QMessageBox.warning(self, "撤销未确认成功", f"{exc}\n请重新查询台账确认实际状态。")
+                return
+            self._last_batch_id = None
+            self.batch_undo_button.setEnabled(False)
+            self.refresh_table()
+            QMessageBox.information(self, "撤销完成", f"已恢复 {result['changed']} 条记录。")
+
+        def _delete_selected(self) -> None:
+            ids = self._selected_camera_ids()
+            if len(ids) != 1:
+                QMessageBox.information(self, "提示", "软删除仅允许选中一条台账记录。")
+                return
+            if not self._ensure_admin():
+                return
+            if QMessageBox.question(self, "确认软删除", f"软删除 ID {ids[0]} 的记录？",
+                                    QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
+                return
+            res = self.controller.delete_camera(ids[0])
             if res.get("http_status") == 200:
                 self.refresh_table()
             else:

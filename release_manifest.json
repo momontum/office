@@ -1,8 +1,8 @@
 {
   "release": "v5.8.0",
-  "generated_at": "2026-12-25T10:30:43Z",
-  "file_count": 197,
-  "total_bytes": 1916290,
+  "generated_at": "2026-12-25T10:53:09Z",
+  "file_count": 198,
+  "total_bytes": 1941109,
   "files": [
     {
       "path": ".gitattributes",
@@ -17,7 +17,7 @@
     {
       "path": "AGENTS.md",
       "size_bytes": 6911,
-      "sha256": "7f9b2ee21add375e8092f19f327c2c69249fdce1551ee699292a8c5a3a00b34d"
+      "sha256": "3d2d49686c69ce6dcd8a02067dafdc5ee9c48fe64a6e465e33230153645d87c4"
     },
     {
       "path": "CHANGELOG.md",
@@ -171,8 +171,8 @@
     },
     {
       "path": "governance_catalog.py",
-      "size_bytes": 42596,
-      "sha256": "9e2f44ba09e59d41cce6ad58f9e7631f445d7f3ee4df6d3d79350ce0f55154bd"
+      "size_bytes": 43444,
+      "sha256": "a5d7e47cb3904afd19d573189c99de116208ae78652335ce81b697daad3bfd88"
     },
     {
       "path": "grafana_dashboard_v4.py",
@@ -211,8 +211,8 @@
     },
     {
       "path": "ledger_history_service.py",
-      "size_bytes": 4372,
-      "sha256": "0df914fbd0138cde038df60cb58e0ffc48088c1279af6c73d4bb862a897dc47b"
+      "size_bytes": 10989,
+      "sha256": "7d00dee177b21256ae2fe6e18c201a2e432fdb7145780aaf672b788119b89bce"
     },
     {
       "path": "ledger_import_service.py",
@@ -241,8 +241,8 @@
     },
     {
       "path": "mcp_http_server.py",
-      "size_bytes": 74766,
-      "sha256": "f2ef2ff4f3efe703b8f33940235574ade9b36e8d32ac31ce08166ca6925c1718"
+      "size_bytes": 74970,
+      "sha256": "aea1f251c06d747fdb0377c9c1a30314bfa5befdac7de15713e464770187deae"
     },
     {
       "path": "mcp_resources_prompts.py",
@@ -302,7 +302,7 @@
     {
       "path": "perf_baseline_report.json",
       "size_bytes": 1379,
-      "sha256": "36ec51152dbeb919229c3844b7581b3bb6adfab5d511c333a14c0e2c8cbe819c"
+      "sha256": "f84d4ee647f308396f96be9ddaeb91f241007176d33eb369e82f9c21d0356473"
     },
     {
       "path": "periodic_ops_report.py",
@@ -456,8 +456,8 @@
     },
     {
       "path": "desktop/ops_dashboard_widgets.py",
-      "size_bytes": 135526,
-      "sha256": "f8e10aa56a33c9120ddf373096d05e5523c46fb58a6d7c2a5a1e81c0a7091861"
+      "size_bytes": 142175,
+      "sha256": "4bb9f7aae217eb21942af35f655fbcfaefb179db9640d4f011fbef20c7278a21"
     },
     {
       "path": "desktop/recovery_window.py",
@@ -486,8 +486,8 @@
     },
     {
       "path": "docs/CODEX_MASTER_HANDOVER.md",
-      "size_bytes": 89361,
-      "sha256": "1ee055be74763e5a6a592cd05cead52ec0d5b378ee817f942415025cb0619a5c"
+      "size_bytes": 90061,
+      "sha256": "76334157ffcff405a4b0aee70e9d571e3bd6aa75ed409109b6ac17e79db78d41"
     },
     {
       "path": "docs/FINAL_SIGNOFF_P201_P248.md",
@@ -511,8 +511,8 @@
     },
     {
       "path": "docs/PERFORMANCE_BASELINE.md",
-      "size_bytes": 911,
-      "sha256": "7f8c66a05d42c1a617cff9dbd4e745591a75bfe2bfd9ef2492925735813816bc"
+      "size_bytes": 910,
+      "sha256": "55b32ada62f43d834922fcd6fe48310f6e2ce3a924960a4b9131c34cf15380c4"
     },
     {
       "path": "docs/V5_0_0_RELEASE_OVERVIEW.md",
@@ -621,8 +621,8 @@
     },
     {
       "path": "routes/ledger.py",
-      "size_bytes": 24600,
-      "sha256": "55af5c39d2326f62952e0737b6f5ff405cfb81e2d1a91c1d5406ef2c38441ad3"
+      "size_bytes": 25831,
+      "sha256": "0cca40d177ce11048728e6e74ec788ee5e6ea8eed18d4552d9106f6130b5278a"
     },
     {
       "path": "routes/operations.py",
@@ -676,8 +676,8 @@
     },
     {
       "path": "scripts/verify_desktop_layout.py",
-      "size_bytes": 7106,
-      "sha256": "6988a04038431eff97f4f7722694d1df53c8cfe3121ad73ecf4cb5dad0d3dcca"
+      "size_bytes": 8849,
+      "sha256": "830a58c844331066ae7c2e22943d29e1b3189eabd409515c2c3a5b297acd8205"
     },
     {
       "path": "scripts/verify_desktop_startup.py",
@@ -988,6 +988,11 @@
       "path": "tests/test_p421_camera_pagination.py",
       "size_bytes": 4829,
       "sha256": "ccf379cd5c15ab05d43537cce579fc0db7c824b84287ef3d085afdc9b780bc8e"
+    },
+    {
+      "path": "tests/test_p422_camera_batch.py",
+      "size_bytes": 6828,
+      "sha256": "c3f9d82f0a1b15ee48f4713060ea83b5ca5adc31830594deedd4915b42ca54c3"
     }
   ]
 }

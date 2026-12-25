@@ -8,6 +8,7 @@ from ledger_field_rules import list_field_rules
 from ledger_field_rules import upsert_field_rule
 from ledger_field_rules import validate_ledger_against_rules
 from ledger_import_service import generate_csv_template
+from ledger_history_service import BatchConflict
 from ledger_qa_remediation import build_quality_remediation_plan
 from ledger_qa_remediation import export_remediation_plan_csv
 from qa_batch_apply_service import apply_orphan_remediation_drafts
@@ -227,6 +228,25 @@ def handle_post(self, rid, path, qs, actor, raw_body) -> bool:
             return True
         try:
             body = json.loads(raw_body.decode("utf-8"))
+            if isinstance(body, dict) and "batch_action" in body:
+                try:
+                    result = self.server.repo.apply_camera_batch(body, actor=actor)
+                except BatchConflict as exc:
+                    self._send_json(409, {"ok": False, "code": str(exc), "request_id": rid}, rid)
+                    return True
+                action = result["batch_action"]
+                for item in result.pop("_offline_items", []):
+                    self.server.alert_hub.publish(
+                        event_type="camera_offline", severity="warning",
+                        source=f"{item['cabinet']}/{item['camera_name']}",
+                        message=f"点位 {item['channel_no']} ({item['ip_address']}) 状态变更为离线",
+                        payload=item,
+                    )
+                self.server.auth.record_audit(actor, f"cameras.batch.{action}",
+                                              result.get("batch_id", "preview"), "ok",
+                                              f"changed={result['changed']}")
+                self._send_json(200, {"ok": True, **result, "request_id": rid}, rid)
+                return True
             created = self.server.repo.create_camera(body)
             self.server.auth.record_audit(actor, "cameras.create", f"id={created['id']}", "ok", created["camera_name"])
             self._send_json(201, {"ok": True, "item": created, "request_id": rid}, rid)

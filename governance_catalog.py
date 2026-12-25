@@ -39,7 +39,7 @@ GOVERNANCE_ENDPOINTS: Tuple[EndpointContract, ...] = (
     # 3. Camera Ledger & Cabinet Mapping (10)
     EndpointContract("CAM-01", "GET", "/api/v1/cameras", "ledger", "按汇集屏柜/状态查询摄像头台账（支持游标分页和关键词）", True, "lan_only", "P203"),
     EndpointContract("CAM-02", "GET", "/api/v1/cameras/{id}", "ledger", "查询单个摄像头详情", True, "lan_only", "P206"),
-    EndpointContract("CAM-03", "POST", "/api/v1/cameras", "ledger", "新增摄像头台账记录", False, "bearer_admin", "P206"),
+    EndpointContract("CAM-03", "POST", "/api/v1/cameras", "ledger", "新增摄像头台账记录 / 批量编辑预览、提交与撤销", False, "bearer_admin", "P206"),
     EndpointContract("CAM-04", "PUT", "/api/v1/cameras/{id}", "ledger", "更新摄像头台账与备注", False, "bearer_admin", "P206"),
     EndpointContract("CAM-05", "DELETE", "/api/v1/cameras/{id}", "ledger", "软删除摄像头记录", False, "bearer_admin", "P206"),
     EndpointContract("CAM-06", "GET", "/api/v1/cameras/cabinets", "ledger", "按汇集屏柜分组统计摄像头数量", True, "lan_only", "P206"),
@@ -364,6 +364,15 @@ def export_openapi_spec(version: str = APP_VERSION) -> Dict[str, Any]:
             ]
             op["responses"]["200"]["description"] = "Legacy full list without pagination parameters; otherwise returns total, items, returned, limit, after_id, has_more and next_after_id."
             op["responses"]["400"] = {"description": "Invalid camera page parameters"}
+        if ep.id == "CAM-03":
+            op["description"] = ("Legacy create remains unchanged. For administrator batch operations, "
+                                 "use batch_action=preview with camera_ids (1–50 distinct IDs) and changes "
+                                 "(status and/or remark); commit repeats these fields plus preview_token; "
+                                 "undo takes batch_id and checks actor, revisions and current state.")
+            op["responses"]["200"] = {"description": "Batch preview, commit or undo completed"}
+            op["responses"]["201"] = {"description": "Legacy camera created"}
+            op["responses"]["409"] = {"description": "Stale preview or unsafe batch undo"}
+            op["responses"]["422"] = {"description": "Invalid batch or camera fields"}
         if ep.auth.startswith("bearer_"):
             op["security"] = [{"BearerAuth": []}]
         paths.setdefault(ep.path, {})[method_lower] = op
