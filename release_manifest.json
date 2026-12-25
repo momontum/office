@@ -1,8 +1,8 @@
 {
   "release": "v5.8.0",
-  "generated_at": "2026-12-25T13:46:14Z",
-  "file_count": 202,
-  "total_bytes": 1978674,
+  "generated_at": "2026-12-25T13:57:59Z",
+  "file_count": 204,
+  "total_bytes": 1995963,
   "files": [
     {
       "path": ".gitattributes",
@@ -17,7 +17,7 @@
     {
       "path": "AGENTS.md",
       "size_bytes": 6911,
-      "sha256": "57f5bcc775118b75f362ab9de6b56c283b980f8377c4138b0a8b365b72c6d6d9"
+      "sha256": "592241ef59609b406e5524072bb149099c5869a0c3e9aaff8ac14e0f903bc0bb"
     },
     {
       "path": "CHANGELOG.md",
@@ -106,8 +106,8 @@
     },
     {
       "path": "crud_domain_service.py",
-      "size_bytes": 11999,
-      "sha256": "dd50781d809e114676b5a255e8fcb91da2a74714e19865137deba9b04e845367"
+      "size_bytes": 12031,
+      "sha256": "91530ae487e71c0177dc94652b7282104bda5dba941119538a838b9bf43d374c"
     },
     {
       "path": "escalation_scheduler.py",
@@ -301,8 +301,8 @@
     },
     {
       "path": "perf_baseline_report.json",
-      "size_bytes": 1379,
-      "sha256": "e9849e5abfaa4f2fe78ec8abf073c03606bf50337ba26c5cdae19c22f99af440"
+      "size_bytes": 1377,
+      "sha256": "cf36f025fedfdda275907b9df6736a338d10e7293f86175e84c5e8b7f5b12bbc"
     },
     {
       "path": "periodic_ops_report.py",
@@ -450,6 +450,11 @@
       "sha256": "817333b7ae95e6b37f7653fa48e64e0705e22d279c9d42caaf23e62ff8c6d278"
     },
     {
+      "path": "desktop/ir_history_view.py",
+      "size_bytes": 9262,
+      "sha256": "0704fdf293fc85b08f9479fdb3a4653e66a641fa0d3ab64370b24c5cf8168341"
+    },
+    {
       "path": "desktop/ledger_spreadsheet.py",
       "size_bytes": 5388,
       "sha256": "87875a5f6b7dda861b9ac1839daf5f77320089df81c9347eaa09a2f0325f7dfb"
@@ -461,8 +466,8 @@
     },
     {
       "path": "desktop/ops_dashboard_widgets.py",
-      "size_bytes": 144871,
-      "sha256": "8e6c178d1fc59195233a5989d2812c2a2441d756b2b10d697f038195295ad1b8"
+      "size_bytes": 147146,
+      "sha256": "1f787cb8f323503c7cb6449a03af24ffc0bbffc99fda45a447d7d7f66667d607"
     },
     {
       "path": "desktop/recovery_window.py",
@@ -491,8 +496,8 @@
     },
     {
       "path": "docs/CODEX_MASTER_HANDOVER.md",
-      "size_bytes": 91229,
-      "sha256": "9ea3c1fa9c0efb8eb69fdc04f59d05cf379cad4d0d6f2d75390b4c61889026fd"
+      "size_bytes": 91572,
+      "sha256": "238f085cb155323eefb2b93a7385234f578848d4cf23e20a2fd0d573cdd75dfd"
     },
     {
       "path": "docs/FINAL_SIGNOFF_P201_P248.md",
@@ -516,8 +521,8 @@
     },
     {
       "path": "docs/PERFORMANCE_BASELINE.md",
-      "size_bytes": 910,
-      "sha256": "d1a5f28320a472452b05ba01681e9827b33b15b5842042d10c374fd0057203cc"
+      "size_bytes": 909,
+      "sha256": "a84cc5415e8caad8976192977a9543f8bf9aa581f1241d12c46de21390372a95"
     },
     {
       "path": "docs/V5_0_0_RELEASE_OVERVIEW.md",
@@ -531,8 +536,8 @@
     },
     {
       "path": "docs/WINDOWS_OPS_MANUAL.md",
-      "size_bytes": 9533,
-      "sha256": "fe1d3249c1b5beab19e1b8832892b0de9489ca9092369d5fffc71850ea9edac3"
+      "size_bytes": 9880,
+      "sha256": "25f8c8dd3b9fdd2a5ed3c6c0acab021de3d406d3e1cfc148a911cbb3e6d4f579"
     },
     {
       "path": "docs/openapi_v5_7_0.json",
@@ -596,8 +601,8 @@
     },
     {
       "path": "packaging/momontum_office.spec",
-      "size_bytes": 3741,
-      "sha256": "01a75fe26f1d3bbe82b7ae24e6d380f7ae43b8d58ae94fca5ea341921cd8a2a7"
+      "size_bytes": 3776,
+      "sha256": "3c30364e6ce9a06aa0f04855a523083d5053f5f5b324f60ec8ff438a3f867c2f"
     },
     {
       "path": "packaging/momontum_office_setup.iss",
@@ -681,8 +686,8 @@
     },
     {
       "path": "scripts/verify_desktop_layout.py",
-      "size_bytes": 10075,
-      "sha256": "b841b0bdb4bb8718e40d774907f900af2e3c5ba64e794c1515185ab8294ecdc6"
+      "size_bytes": 12210,
+      "sha256": "288e1bda73f2f355ee680b15b3ab7d252169466f364fa29af0dd6f5aabc6bb21"
     },
     {
       "path": "scripts/verify_desktop_startup.py",
@@ -1013,6 +1018,11 @@
       "path": "tests/test_p425_windows_stability.py",
       "size_bytes": 5139,
       "sha256": "4d53a3f892fcb37c46fb3dddee4a6fd14636d63cd203eaacf4801b5c066ecd40"
+    },
+    {
+      "path": "tests/test_p426_ir_history.py",
+      "size_bytes": 2863,
+      "sha256": "e5f4fbd2296ca36c6e67d1e217f796c7ae8915e586925f2604277977d52b19bd"
     }
   ]
 }

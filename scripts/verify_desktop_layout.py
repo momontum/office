@@ -1,6 +1,7 @@
 """Real Qt layouts with a local isolated server, including DPI scale and compact window checks."""
 from __future__ import annotations
 
+import csv
 import os
 from pathlib import Path
 import secrets
@@ -10,8 +11,10 @@ from unittest.mock import patch
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
 
 from PySide6.QtCore import QItemSelectionModel, QTimer
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QComboBox, QDialog, QFileDialog, QLayout, QMainWindow, QMessageBox, QPushButton, QScrollArea, QTabWidget, QTableWidget, QWidget
 from desktop.app_config import ConfigStore, WorkbenchConfig
+from desktop.ir_history_view import CameraIrHistoryDialog
 from desktop.ledger_spreadsheet import XLSX_FILTER
 from desktop.main_app import launch_desktop_gui, start_embedded_server
 from desktop.ops_dashboard_widgets import CameraCaptureDialog, CameraLedgerWidget, OpsWorkbenchController
@@ -149,6 +152,43 @@ def main() -> None:
                 ledger.keyword_input.setText("Camera 120")
                 ledger.refresh_table()
                 assert ledger.table.rowCount() == 1 and not ledger.prev_button.isEnabled()
+                repo.record_ir_sample({
+                    "camera_name": "Camera 120", "cabinet": "P421", "max_temp_c": 81,
+                    "threshold_c": 75, "sampled_at": "2026-12-25T08:00:00Z",
+                })
+                repo.record_ir_sample({
+                    "camera_name": "Camera 120", "cabinet": "P421", "max_temp_c": 69,
+                    "threshold_c": 76, "sampled_at": "=1+1",
+                })
+                repo.record_ir_sample({
+                    "camera_name": "Camera 120", "cabinet": "other", "max_temp_c": 99,
+                    "threshold_c": 75, "sampled_at": "2026-12-25T09:00:00Z",
+                })
+                assert not ledger.history_button.isEnabled()
+                ledger.table.selectRow(0)
+                assert ledger.history_button.isEnabled()
+                history_path = Path(tmp) / "history.csv"
+
+                def inspect_history(dlg):
+                    dlg.show()
+                    for _ in range(100):
+                        if dlg.refresh.isEnabled():
+                            break
+                        QTest.qWait(20)
+                    assert dlg.table.rowCount() == 2, dlg.notice.text()
+                    assert "越限 1 条" in dlg.notice.text()
+                    assert not dlg.chart.grab().isNull()
+                    with patch.object(QFileDialog, "getSaveFileName", return_value=(str(history_path), "CSV (*.csv)")):
+                        dlg.export_button.click()
+                    with history_path.open(encoding="utf-8-sig", newline="") as csv_file:
+                        rows = list(csv.DictReader(csv_file))
+                    assert [row["最高温（°C）"] for row in rows] == ["69.0", "81.0"]
+                    assert rows[0]["采样时间"] == "'=1+1" and rows[0]["摄像头名称"] == "Camera 120"
+                    dlg.close()
+                    return QDialog.Rejected
+
+                with patch.object(CameraIrHistoryDialog, "exec", inspect_history):
+                    ledger.history_button.click()
                 dialog = CameraCaptureDialog(
                     OpsWorkbenchController(f"http://127.0.0.1:{server.server_port}"), [], window)
                 # No device selected, no HTTP request; ensure fields are in scrollable content.
@@ -172,7 +212,7 @@ def main() -> None:
             if errors:
                 raise errors[0]
             assert len(checked) == 30
-            print(f"P420–P423 desktop layout and ledger workflows verified: {len(checked)} tab/size checks, scale={os.environ.get('QT_SCALE_FACTOR', '1')}, window placement, camera dialog")
+            print(f"P420–P426 desktop layout and ledger workflows verified: {len(checked)} tab/size checks, scale={os.environ.get('QT_SCALE_FACTOR', '1')}, window placement, camera dialog")
         finally:
             server.shutdown()
             worker.join(timeout=5)

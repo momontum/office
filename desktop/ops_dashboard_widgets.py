@@ -272,6 +272,29 @@ class OpsWorkbenchController:
             )
         return cards
 
+    def fetch_camera_ir_history(self, camera_id: int, limit: int) -> Dict[str, Any]:
+        if (type(camera_id) is not int or not 1 <= camera_id <= 2**63 - 1
+                or type(limit) is not int or not 1 <= limit <= 200):
+            raise ValueError("测温历史查询参数无效。")
+        code, data = self._call_json(f"/api/v1/ir/cameras/{camera_id}/history?limit={limit}", timeout=5)
+        if code == 404:
+            raise LookupError("点位已不存在，请刷新台账。")
+        if code != 200:
+            raise RuntimeError(f"读取测温历史失败（HTTP {code}）。")
+        points = data.get("points")
+        if (data.get("ok") is not True or data.get("camera_id") != camera_id
+                or not isinstance(points, list) or len(points) > limit
+                or any(not isinstance(data.get(key), str) for key in ("cabinet", "channel_no", "camera_name"))):
+            raise ValueError("测温历史响应格式无效。")
+        for point in points:
+            if (not isinstance(point, dict) or point.get("cabinet") != data["cabinet"]
+                    or point.get("camera_name") != data["camera_name"]
+                    or not isinstance(point.get("sampled_at"), str)
+                    or not all(_finite_number(point.get(key)) for key in ("max_temp_c", "threshold_c"))
+                    or point.get("is_alert") not in (0, 1)):
+                raise ValueError("测温历史包含无效或不匹配的采样。")
+        return data
+
     def export_observability_bundle(self, output_dir: str, datasource_uid: str = "prometheus-ops") -> Dict[str, str]:
         os.makedirs(output_dir, exist_ok=True)
         code_am, _, raw_am = self._call("/api/v1/ir/alertmanager-rules")
@@ -1577,6 +1600,7 @@ class OpsWorkbenchController:
 # ==============================================================================
 try:
     from PySide6.QtCore import Qt, QTimer
+    from desktop.ir_history_view import CameraIrHistoryDialog
     from desktop.ui_layout import FlowLayout, prepare_table, place_window, scroll_page
     from PySide6.QtGui import QColor
     from PySide6.QtWidgets import (
@@ -1938,6 +1962,9 @@ try:
             self._last_batch_id = None
             btn_tpl = QPushButton("导出模板(备注置尾)")
             btn_imp = QPushButton("导入 Excel / CSV")
+            self.history_button = QPushButton("测温历史")
+            self.history_button.setEnabled(False)
+            self.history_button.clicked.connect(self._open_ir_history)
 
             btn_query.clicked.connect(self.refresh_table)
             self.keyword_input.returnPressed.connect(self.refresh_table)
@@ -1949,7 +1976,7 @@ try:
             btn_tpl.clicked.connect(self._export_template)
             btn_imp.clicked.connect(self._import_ledger)
 
-            for w in (self.cabinet_input, self.keyword_input, self.status_combo, btn_query, btn_add, btn_del, self.batch_edit_button, self.batch_undo_button, btn_tpl, btn_imp):
+            for w in (self.cabinet_input, self.keyword_input, self.status_combo, btn_query, btn_add, btn_del, self.batch_edit_button, self.batch_undo_button, btn_tpl, btn_imp, self.history_button):
                 bar.addWidget(w)
             layout.addLayout(bar)
 
@@ -1957,6 +1984,9 @@ try:
             self.table.setHorizontalHeaderLabels(["ID", "汇集屏柜", "通道号", "摄像头名称", "IP地址", "在线状态", "备注"])
             self.table.setSelectionBehavior(QTableWidget.SelectRows)
             self.table.setSelectionMode(QTableWidget.ExtendedSelection)
+            self.table.itemSelectionChanged.connect(
+                lambda: self.history_button.setEnabled(len(self.table.selectionModel().selectedRows()) == 1)
+            )
             self.table.setEditTriggers(QTableWidget.NoEditTriggers)
             prepare_table(self.table)
             layout.addWidget(self.table)
@@ -2066,6 +2096,15 @@ try:
         def _selected_camera_ids(self) -> List[int]:
             return sorted(int(self.table.item(index.row(), 0).text())
                           for index in self.table.selectionModel().selectedRows(0))
+
+        def _open_ir_history(self) -> None:
+            ids = self._selected_camera_ids()
+            if len(ids) == 1:
+                dialog = CameraIrHistoryDialog(self.controller.fetch_camera_ir_history, ids[0], self)
+                try:
+                    dialog.exec()
+                finally:
+                    dialog.deleteLater()
 
         def _edit_batch(self) -> None:
             ids = self._selected_camera_ids()

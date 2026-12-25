@@ -102,6 +102,7 @@ a = Analysis(
         'desktop.window_placement',
         'desktop.ui_layout',
         'desktop.ledger_spreadsheet',
+        'desktop.ir_history_view',
         'defusedxml.ElementTree',
     ],
     hookspath=[],
