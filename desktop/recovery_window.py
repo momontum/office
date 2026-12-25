@@ -10,10 +10,11 @@ from local_recovery import create_local_backup, verify_local_backup, restore_loc
 def run_recovery_window() -> int:
     from PySide6.QtWidgets import QApplication, QWidget, QVBoxLayout, QLabel, QPushButton, QFileDialog, QMessageBox
 
+    from desktop.ui_layout import place_window
+
     app = QApplication.instance() or QApplication([])
     window = QWidget()
     window.setWindowTitle("Office · 本地备份与恢复")
-    window.resize(560, 270)
     layout = QVBoxLayout(window)
     label = QLabel("操作前请完全退出 Office（含系统托盘）。完整备份未脱敏、未加密，"
                    "含账号和设备数据，请仅保存到受信任的本地目录。恢复只能创建独立副本，不会覆盖原库。")
@@ -67,5 +68,6 @@ def run_recovery_window() -> int:
         button = QPushButton(title)
         button.clicked.connect(lambda checked=False, fn=action: execute(fn))
         layout.addWidget(button)
+    place_window(window, preferred=(560, 270))
     window.show()
     return app.exec()

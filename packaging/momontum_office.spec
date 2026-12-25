@@ -99,6 +99,8 @@ a = Analysis(
         'desktop.win_autostart',
         'desktop.app_config',
         'desktop.install_guard',
+        'desktop.window_placement',
+        'desktop.ui_layout',
     ],
     hookspath=[],
     hooksconfig={},

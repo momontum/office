@@ -9,6 +9,12 @@
 - 新生产数据库默认无演示相机、温度及知识库记录。需要演示必须显式指定尚不存在的隔离库，例如 `MomontumOpsWorkbench.exe --demo --db demo-new.sqlite3`。
 - 解压 ZIP 内 `SHA256SUMS.txt` 为内容校验清单，CI 另提供 EXE 和 ZIP 文件 SHA-256；哈希不是代码签名。
 
+### P420 窗口和高 DPI
+
+- 使用 Windows 自身的显示缩放；工作台不强制覆盖系统 DPI。操作栏随窗口宽度换行，十个页面可滚动，标签栏可横向切换，表格列宽可手动调节。
+- 窗口关闭或隐藏到托盘时，将有效窗口位置、大小和最大化状态保存到当前配置。外接屏幕拔除或配置中的坐标无效时，将窗口限制在主屏可用区域。未启用托盘最小化时，关闭主窗口会退出服务；无可用托盘时不隐藏首次启动窗口。
+- CI 使用 Qt offscreen 模式，测试多个缩放系数和逻辑窗口尺寸，不等同于真实显示器人工视觉检查。
+
 ### P419 Windows 安装版
 
 - 运行安装包 `MomontumOpsWorkbench-Setup-v5.8.0-win64.exe`，默认当前用户安装，无需管理员提权。程序位于 `%LOCALAPPDATA%\Programs\MomontumOpsWorkbench`，数据默认仍在 `%LOCALAPPDATA%\MomontumOpsWorkbench`。

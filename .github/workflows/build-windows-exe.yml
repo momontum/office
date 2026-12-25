@@ -44,7 +44,7 @@ jobs:
 
       - name: Verify Windows dashboard, camera, and release contracts
         run: |
-          python -m unittest tests.test_p412_dashboard_readiness tests.test_p413_client_coordination tests.test_p414_route_dispatch tests.test_p415_camera_integration tests.test_p416_capture_workbench tests.test_p417_windows_release tests.test_p418_local_recovery tests.test_p419_windows_installer -v
+          python -m unittest tests.test_p412_dashboard_readiness tests.test_p413_client_coordination tests.test_p414_route_dispatch tests.test_p415_camera_integration tests.test_p416_capture_workbench tests.test_p417_windows_release tests.test_p418_local_recovery tests.test_p419_windows_installer tests.test_p420_window_placement -v
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node scripts/verify_web_dashboard.mjs
 
@@ -57,6 +57,18 @@ jobs:
           python -m scripts.verify_desktop_startup
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python -c "from PySide6.QtWidgets import QApplication; from PySide6.QtCore import QTimer; from desktop.recovery_window import run_recovery_window; app=QApplication([]); QTimer.singleShot(100, app.quit); raise SystemExit(run_recovery_window())"
+
+      - name: Verify responsive desktop layout at multiple DPI scales
+        timeout-minutes: 4
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          foreach ($scale in @("1", "1.25", "1.5", "2")) {
+            $env:QT_SCALE_FACTOR = $scale
+            python -m scripts.verify_desktop_layout
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
 
       - name: Run regression tests and verify standalone startup
         run: |

@@ -52,13 +52,14 @@ def launch_desktop_gui(
     start_minimized: bool = False,
     active_db_path: Optional[str] = None,
 ) -> int:
+    from PySide6.QtCore import Qt
     from PySide6.QtGui import QAction
+    from desktop.ui_layout import FlowLayout, place_window, scroll_page
     from PySide6.QtWidgets import (
         QApplication,
         QCheckBox,
         QDialog,
         QFileDialog,
-        QHBoxLayout,
         QInputDialog,
         QLineEdit,
         QLabel,
@@ -116,12 +117,28 @@ def launch_desktop_gui(
             super().__init__()
             self._force_quit = False
 
+        def save_placement(self) -> None:
+            if self.isMinimized():
+                return
+            geometry = self.normalGeometry() if self.isMaximized() else self.geometry()
+            from desktop.window_placement import valid_bounds
+            bounds = [geometry.x(), geometry.y(), geometry.width(), geometry.height()]
+            if valid_bounds(bounds):
+                cfg.window_bounds = bounds
+                cfg.window_maximized = self.isMaximized()
+                try:
+                    cfg_store.save(cfg)
+                except (OSError, ValueError):
+                    # Read-only configuration must not prevent safe shutdown.
+                    pass
+
         def force_quit(self) -> None:
             self._force_quit = True
             self.close()
             app.quit()
 
         def closeEvent(self, event) -> None:  # type: ignore[override]
+            self.save_placement()
             if not self._force_quit and cfg.minimize_to_tray_on_close and QSystemTrayIcon.isSystemTrayAvailable():
                 event.ignore()
                 self.hide()
@@ -133,16 +150,16 @@ def launch_desktop_gui(
                 )
             else:
                 event.accept()
+                app.quit()
 
     window = OpsMainWindow()
     window.setWindowTitle(f"momontum/office 运维辅助工作台 (v{APP_VERSION})")
-    window.resize(1140, 740)
 
     root = QWidget()
     root_layout = QVBoxLayout(root)
 
     # 顶部工具条：服务地址 + 开机自启勾选 + 管理员登录态 + 一键脱敏热备
-    top_bar = QHBoxLayout()
+    top_bar = FlowLayout()
     lbl_srv = QLabel(f"治理/MCP 服务: {base_url}")
     chk_autostart = QCheckBox("开机自启(最小化到托盘)")
     chk_autostart.setChecked(autostart.owns_executable())
@@ -153,7 +170,6 @@ def launch_desktop_gui(
     btn_backup = QPushButton("导出脱敏热备 ZIP")
     btn_support = QPushButton("一键诊断支持包")
     top_bar.addWidget(lbl_srv)
-    top_bar.addStretch()
     top_bar.addWidget(chk_autostart)
     top_bar.addWidget(lbl_auth)
     top_bar.addWidget(btn_auth)
@@ -236,21 +252,25 @@ def launch_desktop_gui(
     btn_support.clicked.connect(_export_support)
 
     tabs = QTabWidget()
+    tabs.setObjectName("officeMainTabs")
+    tabs.setUsesScrollButtons(True)
+    tabs.tabBar().setExpanding(False)
+    tabs.setElideMode(Qt.TextElideMode.ElideRight)
     ir_card = Top5InfraredHotspotCard(controller)
     ir_card.refresh_data()
-    tabs.addTab(ir_card, "红外测温 Top-5 热点")
+    tabs.addTab(scroll_page(ir_card), "红外测温 Top-5 热点")
 
     cam_tab = CameraLedgerWidget(controller)
     cam_tab.refresh_table()
-    tabs.addTab(cam_tab, "摄像头台账管理")
+    tabs.addTab(scroll_page(cam_tab), "摄像头台账管理")
 
     kb_tab = OpsKnowledgeBaseWidget(controller)
     kb_tab.refresh_table()
-    tabs.addTab(kb_tab, "运维知识库")
+    tabs.addTab(scroll_page(kb_tab), "运维知识库")
 
     diag_tab = QWidget()
     diag_layout = QVBoxLayout(diag_tab)
-    diag_bar = QHBoxLayout()
+    diag_bar = FlowLayout()
     btn_diag_passive = QPushButton("快速抓图诊断（被动）")
     btn_diag_active = QPushButton("全量抓图诊断（主动 TCP 探口）")
     diag_bar.addWidget(btn_diag_passive)
@@ -258,7 +278,6 @@ def launch_desktop_gui(
     btn_real_capture = QPushButton("真实相机抓图与测温")
     btn_real_capture.clicked.connect(lambda: open_real_capture_dialog(controller, window))
     diag_bar.addWidget(btn_real_capture)
-    diag_bar.addStretch()
     diag_output = QTextEdit()
     diag_output.setReadOnly(True)
     diag_layout.addLayout(diag_bar)
@@ -273,40 +292,53 @@ def launch_desktop_gui(
 
     btn_diag_passive.clicked.connect(lambda: _run_diag(False))
     btn_diag_active.clicked.connect(lambda: _run_diag(True))
-    tabs.addTab(diag_tab, "抓图故障诊断")
+    tabs.addTab(scroll_page(diag_tab), "抓图故障诊断")
 
     fed_tab = FederationAndAlertsWidget(controller)
     fed_tab.refresh_all()
-    tabs.addTab(fed_tab, "实时告警与多节点联邦")
+    tabs.addTab(scroll_page(fed_tab), "实时告警与多节点联邦")
 
     patrol_tab = PatrolAndTicketsWidget(controller)
     patrol_tab.refresh_all()
-    tabs.addTab(patrol_tab, "定时巡检与告警工单")
+    tabs.addTab(scroll_page(patrol_tab), "定时巡检与告警工单")
 
     ntf_bak_tab = NotificationAndBackupWidget(controller)
     ntf_bak_tab.refresh_all()
-    tabs.addTab(ntf_bak_tab, "外发通道与自动热备")
+    tabs.addTab(scroll_page(ntf_bak_tab), "外发通道与自动热备")
 
     handover_tab = ShiftHandoverWidget(controller)
     handover_tab.refresh_all()
-    tabs.addTab(handover_tab, "交接班与联邦同步")
+    tabs.addTab(scroll_page(handover_tab), "交接班与联邦同步")
 
     compliance_tab = ComplianceAndRulesWidget(controller)
     compliance_tab.refresh_all()
-    tabs.addTab(compliance_tab, "合规与字段规则")
+    tabs.addTab(scroll_page(compliance_tab), "合规与字段规则")
 
     oncall_fw_tab = OncallAndFirmwareWidget(controller)
     oncall_fw_tab.refresh_all()
-    tabs.addTab(oncall_fw_tab, "值班排班与固件基线")
+    tabs.addTab(scroll_page(oncall_fw_tab), "值班排班与固件基线")
 
+    for index in range(tabs.count()):
+        tabs.setTabToolTip(index, tabs.tabText(index))
     root_layout.addWidget(tabs)
     window.setCentralWidget(root)
+    place_window(window, cfg.window_bounds)
 
     # 系统托盘图标与右键菜单
     tray = QSystemTrayIcon(app.style().standardIcon(QStyle.SP_ComputerIcon), window)
     tray_menu = QMenu()
     act_show = QAction("显示主界面", window)
-    act_show.triggered.connect(lambda: (window.showNormal(), window.activateWindow()))
+    def _show_window():
+        if window.isVisible() and not window.isMinimized():
+            window.activateWindow()
+            return
+        if cfg.window_maximized:
+            window.showMaximized()
+        else:
+            window.showNormal()
+        window.activateWindow()
+
+    act_show.triggered.connect(_show_window)
     act_quit = QAction("彻底退出服务", window)
     act_quit.triggered.connect(window.force_quit)
     tray_menu.addAction(act_show)
@@ -314,11 +346,11 @@ def launch_desktop_gui(
     tray_menu.addAction(act_quit)
     tray.setContextMenu(tray_menu)
     tray.setToolTip(f"momontum/office ({base_url})")
-    tray.activated.connect(lambda reason: window.showNormal() if reason == QSystemTrayIcon.DoubleClick else None)
+    tray.activated.connect(lambda reason: _show_window() if reason == QSystemTrayIcon.DoubleClick else None)
     tray.show()
 
-    if not start_minimized:
-        window.show()
+    if not start_minimized or not QSystemTrayIcon.isSystemTrayAvailable():
+        _show_window()
     return app.exec()
 
 

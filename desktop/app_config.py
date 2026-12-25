@@ -8,6 +8,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Optional, Tuple
 from typing import List
+from desktop.window_placement import valid_bounds
 
 
 CONFIG_NAME = "ops_workbench_config.json"
@@ -67,6 +68,8 @@ class WorkbenchConfig:
     grafana_datasource_uid: str = "prometheus-ops"
     locale: str = "zh-CN"
     theme: str = "light"
+    window_bounds: Optional[List[int]] = None
+    window_maximized: bool = False
 
     def validate(self) -> None:
         if not (1 <= int(self.port) <= 65535):
@@ -82,6 +85,11 @@ class WorkbenchConfig:
         self.custom_ledger_fields = cleaned
         if self.locale not in ("zh-CN", "en-US"):
             raise ValueError(f"INVALID_LOCALE:{self.locale}")
+        # A stale/malformed UI preference must not prevent access to production data.
+        if self.window_bounds is not None and not valid_bounds(self.window_bounds):
+            self.window_bounds = None
+        if type(self.window_maximized) is not bool:
+            self.window_maximized = False
         if self.theme not in ("light", "dark"):
             raise ValueError(f"INVALID_THEME:{self.theme}")
 

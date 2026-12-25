@@ -1531,6 +1531,7 @@ class OpsWorkbenchController:
 # ==============================================================================
 try:
     from PySide6.QtCore import Qt, QTimer
+    from desktop.ui_layout import FlowLayout, prepare_table, place_window, scroll_page
     from PySide6.QtGui import QColor
     from PySide6.QtWidgets import (
         QComboBox,
@@ -1539,7 +1540,6 @@ try:
         QDoubleSpinBox,
         QFileDialog,
         QFormLayout,
-        QHBoxLayout,
         QLabel,
         QLineEdit,
         QMessageBox,
@@ -1559,7 +1559,7 @@ try:
             super().__init__(parent)
             self.controller = controller
             self.setWindowTitle("管理员身份验证")
-            self.setFixedWidth(360)
+            self.resize(360, 170)
             layout = QVBoxLayout(self)
             form = QFormLayout()
             self.username_edit = QLineEdit("admin")
@@ -1574,6 +1574,7 @@ try:
             buttons.accepted.connect(self._attempt_login)
             buttons.rejected.connect(self.reject)
             layout.addWidget(buttons)
+            place_window(self, preferred=(400, 180))
 
         def _attempt_login(self) -> None:
             ok = self.controller.admin_login(self.username_edit.text().strip(), self.password_edit.text())
@@ -1594,14 +1595,16 @@ try:
             self._timer.setInterval(100)
             self._timer.timeout.connect(self._poll_result)
             self.setWindowTitle("真实相机抓图与测温")
-            self.setMinimumWidth(510)
             layout = QVBoxLayout(self)
             info = QLabel("从台账选择已授权的现场相机。密码仅用于本次请求；抓图可能写入测温和告警记录。")
             info.setWordWrap(True)
             layout.addWidget(info)
             self.fields = QWidget(self)
             form = QFormLayout(self.fields)
+            form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
             self.camera = QComboBox()
+            self.camera.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+            self.camera.setMinimumContentsLength(18)
             self.camera.addItem("请选择台账设备", None)
             for cam in cameras:
                 if type(cam.get("id")) is int and cam["id"] > 0:
@@ -1657,12 +1660,12 @@ try:
                 ("RTSP 重试间隔", self.delay),
             ):
                 form.addRow(label, field)
-            layout.addWidget(self.fields)
+            layout.addWidget(scroll_page(self.fields), 1)
             self.result = QLabel("请选择设备和驱动。")
             self.result.setTextFormat(Qt.PlainText)
             self.result.setWordWrap(True)
             layout.addWidget(self.result)
-            buttons = QHBoxLayout()
+            buttons = FlowLayout()
             self.run_button = QPushButton("开始真实抓图")
             self.run_button.setAutoDefault(False)
             self.close_button = QPushButton("关闭")
@@ -1671,11 +1674,12 @@ try:
             self.close_button.clicked.connect(self.reject)
             self.driver.currentIndexChanged.connect(self._update_controls)
             self.camera.currentIndexChanged.connect(self._update_controls)
-            buttons.addStretch()
+
             buttons.addWidget(self.run_button)
             buttons.addWidget(self.close_button)
             layout.addLayout(buttons)
             self._update_controls()
+            place_window(self, preferred=(600, 700))
 
         def _update_controls(self) -> None:
             driver = self.driver.currentData()
@@ -1807,11 +1811,13 @@ try:
 
         def _init_ui(self) -> None:
             layout = QVBoxLayout(self)
-            header_bar = QHBoxLayout()
+            header_bar = FlowLayout()
             title = QLabel("红外测温 Top-5 热点告警")
-            title.setStyleSheet("font-size: 15px; font-weight: bold;")
+            title_font = title.font()
+            title_font.setBold(True)
+            title.setFont(title_font)
             header_bar.addWidget(title)
-            header_bar.addStretch()
+
 
             btn_refresh = QPushButton("刷新热点")
             btn_refresh.clicked.connect(self.refresh_data)
@@ -1824,7 +1830,7 @@ try:
             self.table = QTableWidget(0, 5)
             self.table.setHorizontalHeaderLabels(["排名", "汇集屏柜", "摄像头名称", "最高温 (°C)", "超限差值"])
             self.table.setEditTriggers(QTableWidget.NoEditTriggers)
-            self.table.horizontalHeader().setStretchLastSection(True)
+            prepare_table(self.table)
             layout.addWidget(self.table)
 
         def refresh_data(self) -> None:
@@ -1869,7 +1875,7 @@ try:
 
         def _init_ui(self) -> None:
             layout = QVBoxLayout(self)
-            bar = QHBoxLayout()
+            bar = FlowLayout()
             self.cabinet_input = QLineEdit()
             self.cabinet_input.setPlaceholderText("按汇集屏柜过滤 (如 A1)")
             self.status_combo = QComboBox()
@@ -1894,7 +1900,7 @@ try:
             self.table.setHorizontalHeaderLabels(["ID", "汇集屏柜", "通道号", "摄像头名称", "IP地址", "在线状态", "备注"])
             self.table.setSelectionBehavior(QTableWidget.SelectRows)
             self.table.setEditTriggers(QTableWidget.NoEditTriggers)
-            self.table.horizontalHeader().setStretchLastSection(True)
+            prepare_table(self.table)
             layout.addWidget(self.table)
 
         def _ensure_admin(self) -> bool:
@@ -2007,7 +2013,7 @@ try:
 
         def _init_ui(self) -> None:
             layout = QVBoxLayout(self)
-            bar = QHBoxLayout()
+            bar = FlowLayout()
             self.search_input = QLineEdit()
             self.search_input.setPlaceholderText("搜索故障现象或处置步骤（如 抓图 / 离线 / readyz）")
             btn_search = QPushButton("检索")
@@ -2024,7 +2030,7 @@ try:
             self.table.setHorizontalHeaderLabels(["ID", "分类", "故障现象", "排障解决方案"])
             self.table.setSelectionBehavior(QTableWidget.SelectRows)
             self.table.setEditTriggers(QTableWidget.NoEditTriggers)
-            self.table.horizontalHeader().setStretchLastSection(True)
+            prepare_table(self.table)
             layout.addWidget(self.table)
 
         def refresh_table(self) -> None:
@@ -2084,14 +2090,14 @@ try:
 
         def _init_ui(self) -> None:
             layout = QVBoxLayout(self)
-            bar = QHBoxLayout()
+            bar = FlowLayout()
             self.lbl_fed_summary = QLabel("多节点聚合: 未刷新")
             btn_refresh = QPushButton("刷新实时告警与多节点汇总")
             btn_capture = QPushButton("模拟主变1号抓图自检")
             btn_refresh.clicked.connect(self.refresh_all)
             btn_capture.clicked.connect(self._trigger_capture)
             bar.addWidget(self.lbl_fed_summary)
-            bar.addStretch()
+
             bar.addWidget(btn_capture)
             bar.addWidget(btn_refresh)
             layout.addLayout(bar)
@@ -2099,7 +2105,7 @@ try:
             self.alert_table = QTableWidget(0, 5)
             self.alert_table.setHorizontalHeaderLabels(["事件ID", "级别", "类型", "来源", "详情"])
             self.alert_table.setEditTriggers(QTableWidget.NoEditTriggers)
-            self.alert_table.horizontalHeader().setStretchLastSection(True)
+            prepare_table(self.alert_table)
             layout.addWidget(self.alert_table)
 
         def refresh_all(self) -> None:
@@ -2130,7 +2136,7 @@ try:
         def __init__(self, controller: OpsWorkbenchController, parent: Optional[QWidget] = None) -> None:
             super().__init__(parent)
             self.controller = controller
-            layout = QHBoxLayout(self)
+            layout = FlowLayout(self)
             layout.setContentsMargins(0, 0, 0, 0)
             self.status = QLabel("调度器状态：待刷新")
             self.profile = QComboBox()
@@ -2220,7 +2226,7 @@ try:
 
         def _init_ui(self) -> None:
             layout = QVBoxLayout(self)
-            bar = QHBoxLayout()
+            bar = FlowLayout()
             self.lbl_patrol = QLabel("巡检日报: 尚未触发")
             btn_run = QPushButton("立即执行全量巡检")
             btn_exp_html = QPushButton("导出最新 HTML 日报")
@@ -2241,7 +2247,7 @@ try:
             btn_refresh.clicked.connect(self.refresh_all)
 
             bar.addWidget(self.lbl_patrol)
-            bar.addStretch()
+
             for w in (btn_run, btn_sched, btn_exp_html, btn_ack, btn_resolve, btn_cleanup, btn_audit_csv, btn_refresh):
                 bar.addWidget(w)
             layout.addLayout(bar)
@@ -2252,7 +2258,7 @@ try:
             self.ticket_table.setHorizontalHeaderLabels(["工单ID", "状态", "级别", "告警名称", "屏柜/点位", "摘要与确认备注"])
             self.ticket_table.setSelectionBehavior(QTableWidget.SelectRows)
             self.ticket_table.setEditTriggers(QTableWidget.NoEditTriggers)
-            self.ticket_table.horizontalHeader().setStretchLastSection(True)
+            prepare_table(self.ticket_table)
             layout.addWidget(self.ticket_table)
 
         def _ensure_admin(self) -> bool:
@@ -2355,7 +2361,7 @@ try:
         def _init_ui(self) -> None:
             layout = QVBoxLayout(self)
 
-            bar1 = QHBoxLayout()
+            bar1 = FlowLayout()
             self.lbl_status = QLabel("自动桥接 & 自动热备: 加载中...")
             btn_toggle_bridge = QPushButton("启停告警自动外发")
             btn_retry = QPushButton("重放失败队列")
@@ -2372,7 +2378,7 @@ try:
             btn_refresh.clicked.connect(self.refresh_all)
 
             bar1.addWidget(self.lbl_status)
-            bar1.addStretch()
+
             for w in (btn_toggle_bridge, btn_retry, btn_run_bak, btn_exp_cab, btn_exp_cam, btn_refresh):
                 bar1.addWidget(w)
             layout.addLayout(bar1)
@@ -2380,7 +2386,7 @@ try:
             self.ch_table = QTableWidget(0, 6)
             self.ch_table.setHorizontalHeaderLabels(["通道ID", "名称", "类型", "限流(/min)", "最低级别", "状态"])
             self.ch_table.setEditTriggers(QTableWidget.NoEditTriggers)
-            self.ch_table.horizontalHeader().setStretchLastSection(True)
+            prepare_table(self.ch_table)
             layout.addWidget(self.ch_table)
 
         def _ensure_admin(self) -> bool:
@@ -2457,7 +2463,7 @@ try:
 
         def _init_ui(self) -> None:
             layout = QVBoxLayout(self)
-            bar = QHBoxLayout()
+            bar = FlowLayout()
             self.lbl_info = QLabel("交接班与联邦同步: 加载中...")
             btn_create = QPushButton("创建交接班(继承未闭环)")
             btn_ack = QPushButton("接班确认选中")
@@ -2472,7 +2478,7 @@ try:
             btn_refresh.clicked.connect(self.refresh_all)
 
             bar.addWidget(self.lbl_info)
-            bar.addStretch()
+
             for w in (btn_create, btn_ack, btn_sync, btn_chunk, btn_refresh):
                 bar.addWidget(w)
             layout.addLayout(bar)
@@ -2481,7 +2487,7 @@ try:
             self.table.setHorizontalHeaderLabels(["ID", "班次", "交班人", "接班人", "状态", "继承(工单/检修/告警)"])
             self.table.setSelectionBehavior(QTableWidget.SelectRows)
             self.table.setEditTriggers(QTableWidget.NoEditTriggers)
-            self.table.horizontalHeader().setStretchLastSection(True)
+            prepare_table(self.table)
             layout.addWidget(self.table)
 
         def _ensure_auth(self) -> bool:
@@ -2547,7 +2553,7 @@ try:
 
         def _init_ui(self) -> None:
             layout = QVBoxLayout(self)
-            bar = QHBoxLayout()
+            bar = FlowLayout()
             self.lbl_summary = QLabel("合规总览: 加载中...")
             btn_add = QPushButton("新增/更新规则")
             btn_del = QPushButton("删除选中规则")
@@ -2562,7 +2568,7 @@ try:
             btn_refresh.clicked.connect(self.refresh_all)
 
             bar.addWidget(self.lbl_summary)
-            bar.addStretch()
+
             for w in (btn_add, btn_del, btn_dry, btn_apply, btn_refresh):
                 bar.addWidget(w)
             layout.addLayout(bar)
@@ -2571,7 +2577,7 @@ try:
             self.table.setHorizontalHeaderLabels(["ID", "字段名", "类型", "正则/枚举值", "级别", "启用"])
             self.table.setSelectionBehavior(QTableWidget.SelectRows)
             self.table.setEditTriggers(QTableWidget.NoEditTriggers)
-            self.table.horizontalHeader().setStretchLastSection(True)
+            prepare_table(self.table)
             layout.addWidget(self.table)
 
         def _ensure_auth(self) -> bool:
@@ -2636,7 +2642,7 @@ try:
 
         def _init_ui(self) -> None:
             layout = QVBoxLayout(self)
-            bar = QHBoxLayout()
+            bar = FlowLayout()
             self.lbl_summary = QLabel("当班与固件合规: 加载中...")
             btn_preview = QPushButton("预览当班路由")
             btn_tickets = QPushButton("固件漂移一键建单")
@@ -2651,7 +2657,7 @@ try:
             btn_refresh.clicked.connect(self.refresh_all)
 
             bar.addWidget(self.lbl_summary)
-            bar.addStretch()
+
             for w in (btn_preview, btn_tickets, btn_sched, btn_plan, btn_refresh):
                 bar.addWidget(w)
             layout.addLayout(bar)
@@ -2662,7 +2668,7 @@ try:
             self.table.setHorizontalHeaderLabels(["ID", "班次名称", "值班人", "绑定外发通道", "起止时段", "启用"])
             self.table.setSelectionBehavior(QTableWidget.SelectRows)
             self.table.setEditTriggers(QTableWidget.NoEditTriggers)
-            self.table.horizontalHeader().setStretchLastSection(True)
+            prepare_table(self.table)
             layout.addWidget(self.table)
 
         def _ensure_auth(self) -> bool:
