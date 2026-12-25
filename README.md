@@ -33,6 +33,12 @@ python -m desktop.main_app --headless --host 127.0.0.1 --port 8765
 - `diagnostics/cabinet_sla.csv` 包含屏柜可用率和平均修复时间（分钟）。`schedulers.json` 和 `endpoints.json` 记录五个调度器的状态、最近运行时间与接口分类汇总。
 - `manifest.json` 记录 13 个文件的字节数和 SHA-256。校验函数 `verify_support_bundle_zip` 也能读取旧版 v1。内嵌 SQLite 仅保留脱敏台账样本，恢复数据请使用备份功能。包内仍有屏柜名称、网段和审计账号，分享前请复核。
 
+## 红外相机接入（P415）
+
+- 支持海康 ISAPI Digest HTTP 抓图及可选 XML 测温；支持大华常见 CGI Digest HTTP 抓图及海康/大华 RTSP 路径。
+- RTSP 通过本机 FFmpeg 抓图，超时或连接故障最多额外重试两次，认证错误不重试；拒绝非法 IP、端口、重定向和无效图像。
+- 接入参数、凭据处理、现场验收和已知限制详见 [相机接入手册](docs/CAMERA_INTEGRATION.md)。当前已有模拟设备协议及 HTTP 接口测试，未完成真实型号兼容认证。
+
 ## 后端路由模块化（P414）
 
 `mcp_http_server.py` 保留 SQLite 仓库、MCP 协议、HTTP 请求安全入口和响应封装；`routes/` 按台账/知识库、遥测、联邦同步、报告巡检、系统治理、运维操作六个领域拆分 REST 业务。原有 200 个端点、鉴权规则、请求参数和响应契约保持不变。新增路由清单与权限回归检查；Windows 冻结打包显式包含各路由模块。

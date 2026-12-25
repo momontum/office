@@ -87,6 +87,7 @@ class OpsWorkbenchController:
         method: str = "GET",
         raw_body: Optional[bytes] = None,
         content_type: str = "application/json",
+        timeout: float = 8.0,
     ) -> Tuple[int, Dict[str, str], bytes]:
         headers: Dict[str, str] = {}
         if raw_body is not None:
@@ -95,7 +96,7 @@ class OpsWorkbenchController:
             headers["Authorization"] = f"Bearer {self.bearer_token}"
         req = urllib.request.Request(f"{self.base_url}{path}", data=raw_body, headers=headers, method=method)
         try:
-            with urllib.request.urlopen(req, timeout=8) as resp:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
                 return resp.status, {k.lower(): v for k, v in resp.headers.items()}, resp.read()
         except urllib.error.HTTPError as err:
             return err.code, {k.lower(): v for k, v in err.headers.items()}, err.read()
@@ -106,9 +107,10 @@ class OpsWorkbenchController:
         *,
         method: str = "GET",
         payload: Optional[Dict[str, Any]] = None,
+        timeout: float = 8.0,
     ) -> Tuple[int, Dict[str, Any]]:
         raw = json.dumps(payload).encode("utf-8") if payload is not None else None
-        code, _, resp_raw = self._call(path, method=method, raw_body=raw)
+        code, _, resp_raw = self._call(path, method=method, raw_body=raw, timeout=timeout)
         data = json.loads(resp_raw.decode("utf-8")) if resp_raw else {}
         data["http_status"] = code
         return code, data
@@ -278,15 +280,31 @@ class OpsWorkbenchController:
         driver: str = "simulated",
         simulate_mode: str = "normal",
         simulate_temp_c: Optional[float] = None,
+        username: str = "",
+        password: str = "",
+        http_port: int = 80,
+        rtsp_port: int = 554,
+        timeout_sec: float = 3.0,
+        auth_mode: str = "digest",
+        rtsp_profile: str = "hikvision",
+        rtsp_stream: int = 0,
+        max_retries: int = 0,
+        retry_delay_sec: float = 0.25,
+        thermal_channel: int = 2,
     ) -> Dict[str, Any]:
         payload: Dict[str, Any] = {
-            "camera_id": camera_id,
-            "driver": driver,
-            "simulate_mode": simulate_mode,
+            "camera_id": camera_id, "driver": driver, "simulate_mode": simulate_mode,
+            "username": username, "password": password, "http_port": http_port,
+            "rtsp_port": rtsp_port, "timeout_sec": timeout_sec, "auth_mode": auth_mode,
+            "rtsp_profile": rtsp_profile, "rtsp_stream": rtsp_stream,
+            "max_retries": max_retries, "retry_delay_sec": retry_delay_sec,
+            "thermal_channel": thermal_channel,
         }
         if simulate_temp_c is not None:
             payload["simulate_temp_c"] = simulate_temp_c
-        _, data = self._call_json("/api/v1/ir/capture/run", method="POST", payload=payload)
+        # Four sequential HTTP exchanges may be needed for snapshot + thermal Digest.
+        # Cap the client deadline independently of untrusted user input.
+        _, data = self._call_json("/api/v1/ir/capture/run", method="POST", payload=payload, timeout=47.0)
         return data
 
     def list_federation_nodes(self) -> List[Dict[str, Any]]:
@@ -1751,7 +1769,7 @@ try:
             bar = QHBoxLayout()
             self.lbl_fed_summary = QLabel("多节点聚合: 未刷新")
             btn_refresh = QPushButton("刷新实时告警与多节点汇总")
-            btn_capture = QPushButton("触发主变1号抓图自检")
+            btn_capture = QPushButton("模拟主变1号抓图自检")
             btn_refresh.clicked.connect(self.refresh_all)
             btn_capture.clicked.connect(self._trigger_capture)
             bar.addWidget(self.lbl_fed_summary)

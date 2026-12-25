@@ -1,8 +1,8 @@
 {
   "release": "v5.7.0",
-  "generated_at": "2026-12-24T07:13:09Z",
-  "file_count": 177,
-  "total_bytes": 1640903,
+  "generated_at": "2026-12-25T01:33:21Z",
+  "file_count": 179,
+  "total_bytes": 1664334,
   "files": [
     {
       "path": ".gitattributes",
@@ -26,8 +26,8 @@
     },
     {
       "path": "README.md",
-      "size_bytes": 4976,
-      "sha256": "515002a6ef43690aee6455e8688af6b9daa9d531bed3a30c8dfd9860184c4dfe"
+      "size_bytes": 5516,
+      "sha256": "ae7817bba5df26fcc0c26c72baac7e04cf4c478bd67ce6f00ccfbf7be3372fdf"
     },
     {
       "path": "admin_auth.py",
@@ -176,8 +176,8 @@
     },
     {
       "path": "ir_camera_adapter.py",
-      "size_bytes": 12760,
-      "sha256": "57191e110b5d152922e3b75b1212defe5ac7611e72b09f3a6284ebd233a02807"
+      "size_bytes": 19211,
+      "sha256": "158cf7595242e8cc20c5df82ab702c312f2634e7a2be99f20c3e7ce7d737dcdb"
     },
     {
       "path": "ir_capture_diagnostics.py",
@@ -286,13 +286,13 @@
     },
     {
       "path": "patrol_scheduler.py",
-      "size_bytes": 15160,
-      "sha256": "ace565f1944a8553e04ac0652125c9c65a09b80f258eddd6284e19304f3a2d59"
+      "size_bytes": 15174,
+      "sha256": "9e97379dd2a0361e6662650b2df9237c7a83b3adf6bd4accd97cb8f95c2c33df"
     },
     {
       "path": "perf_baseline_report.json",
-      "size_bytes": 1382,
-      "sha256": "891b29478f033720eb190edb8d58c883daa405f7dfd55b81191c1b10117d93a7"
+      "size_bytes": 1379,
+      "sha256": "bcab668ccc81047f0ba6bc91dcf8ff25393bdfb3dc15a0479d2f1bb0a41c0c7f"
     },
     {
       "path": "periodic_ops_report.py",
@@ -421,8 +421,8 @@
     },
     {
       "path": ".github/workflows/build-windows-exe.yml",
-      "size_bytes": 3281,
-      "sha256": "c06af0c6f367fa00c0b1aaba5d93e60c4f0fff19eea38333ce0deee1e73d31c5"
+      "size_bytes": 3321,
+      "sha256": "51852bf8de51ba01ffa91651e39682bd8d6b0bc70ce1e23e3b608a99a6780196"
     },
     {
       "path": "desktop/__init__.py",
@@ -441,8 +441,8 @@
     },
     {
       "path": "desktop/ops_dashboard_widgets.py",
-      "size_bytes": 114012,
-      "sha256": "3275697a3c2fae8a411315a402e21d638f33522357b33e5f1ed35591a54a1237"
+      "size_bytes": 114964,
+      "sha256": "4b678bdc5dbc93e0df4fc7fb9663e20c22aff2d20c451bf1cb0a418b63793c13"
     },
     {
       "path": "desktop/win_autostart.py",
@@ -450,9 +450,14 @@
       "sha256": "5d914e0f12a483a1baad67c9bde0ff0beb133f2e94277d049328d38c89bacf4b"
     },
     {
+      "path": "docs/CAMERA_INTEGRATION.md",
+      "size_bytes": 5354,
+      "sha256": "abbe1d3394822042a965626cdf894944df9126f8886a64ac4d5a7139f28fe498"
+    },
+    {
       "path": "docs/CODEX_MASTER_HANDOVER.md",
-      "size_bytes": 87024,
-      "sha256": "7abd7b36f91920032f794a4644f557b3ee3cee4df82c26307a318bb48e720126"
+      "size_bytes": 87075,
+      "sha256": "30abef14cfcfe6c873b3f96d5cdac17f4fec3e3dd7717756a14cd6919ee294a2"
     },
     {
       "path": "docs/FINAL_SIGNOFF_P201_P248.md",
@@ -476,8 +481,8 @@
     },
     {
       "path": "docs/PERFORMANCE_BASELINE.md",
-      "size_bytes": 913,
-      "sha256": "8434c29223d32fc7aa7e362fbc65ae1c18625040952ec7d61b46d855c5144873"
+      "size_bytes": 911,
+      "sha256": "17b4232d6dcf520b5ba6b1b5f3d6ce218b5c67bf0fd28aeb09a7bd5f18ef8a9b"
     },
     {
       "path": "docs/V5_0_0_RELEASE_OVERVIEW.md",
@@ -591,8 +596,8 @@
     },
     {
       "path": "routes/telemetry.py",
-      "size_bytes": 20091,
-      "sha256": "53b5bbac19c5b0de70919c62e6660d92b668eb719046c52d0c320aea80acf14c"
+      "size_bytes": 21173,
+      "sha256": "d8270c43b891f761ccf8a871f4fd7cfde4635b6fe69bf2be27b6c8a1a5cb09e7"
     },
     {
       "path": "scripts/__init__.py",
@@ -888,6 +893,11 @@
       "path": "tests/test_p414_route_dispatch.py",
       "size_bytes": 6546,
       "sha256": "240402d1ec38f0908bdecd8ef7eb6dad53b40b0f5973fa8a74b3629289a06944"
+    },
+    {
+      "path": "tests/test_p415_camera_integration.py",
+      "size_bytes": 8952,
+      "sha256": "f98ca47da2e28f8ca172cbbaa9d150cf5095ea23120fec49425ea6b61aabdc6d"
     }
   ]
 }

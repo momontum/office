@@ -983,5 +983,5 @@ CREATE TABLE thermal_profiles (
 2. **P412 · Web 大盘模式编排状态条与周报预览抽屉（源码已实现，Windows CI #4 已通过）**：复用只读状态与周期报告接口，已新增 Python/Node 回归。
    原始任务：**Web 大盘 v5.8 模式编排状态条与周报预览抽屉（`web_dashboard.py`）**：在 `/dashboard` 顶栏新增「周报/月报预览」只读抽屉与五大调度器运行态徽章（只读展示运行数 `X/5` 与各线程最后执行时间）。
 3. **P413 · 桌面端与鸿蒙端联动（源码已实现；Windows CI #5 已通过，待鸿蒙真机联调）**：在 PySide6 Tab 6/Tab 10 增加「一键切换调度器模式（`day_ops`/`night_watch`/`maintenance_quiet`/`all_paused`）」与「导出周报/月报 Markdown」按钮；在鸿蒙 `MainTabsPage.ets` 增加周报 KPI 卡片与屏柜 SLA 跳转。
-4. **P414 · `mcp_http_server.py` 模块化路由拆分重构（源码已实现，待 Windows CI）**：已按功能域拆分为 `routes/` 子包（ledger、telemetry、federation、reporting、system、operations）；HTTP 安全入口与 MCP 传输仍由主模块管理。新增 200 端点唯一映射和权限/404 测试。
-5. **P415 · 真机红外相机驱动联调（`ir_camera_adapter.py`）**：针对现场海康/大华 ISAPI 鉴权（Digest Auth）与 RTSP-FFmpeg 超时重试参数补充实机集成配置模板与 Mock Digest 测试用例。
+4. **P414 · `mcp_http_server.py` 模块化路由拆分重构（源码已实现，Windows CI #6 已通过）**：已按功能域拆分为 `routes/` 子包（ledger、telemetry、federation、reporting、system、operations）；HTTP 安全入口与 MCP 传输仍由主模块管理。新增 200 端点唯一映射和权限/404 测试。
+5. **P415 · 红外相机驱动适配（源码与模拟设备测试已实现，待 Windows CI、实体设备验收）**：海康 ISAPI Digest 抓图/可选测温、大华 CGI Digest 抓图、两种厂商 RTSP 路径及有限重试。见 `docs/CAMERA_INTEGRATION.md`。

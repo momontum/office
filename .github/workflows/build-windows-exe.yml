@@ -35,9 +35,9 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Verify P412/P413/P414 dashboard, client and route contracts
+      - name: Verify P412–P415 dashboard, client, route and camera contracts
         run: |
-          python -m unittest tests.test_p412_dashboard_readiness tests.test_p413_client_coordination tests.test_p414_route_dispatch -v
+          python -m unittest tests.test_p412_dashboard_readiness tests.test_p413_client_coordination tests.test_p414_route_dispatch tests.test_p415_camera_integration -v
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node scripts/verify_web_dashboard.mjs
           if ($LASTEXITCODE) { exit $LASTEXITCODE }

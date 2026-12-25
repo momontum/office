@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from alertmanager_rules_v4 import build_alertmanager_rules_v4
 from grafana_dashboard_v4 import build_grafana_dashboard_v4
-from ir_camera_adapter import CaptureRequest
+from ir_camera_adapter import CaptureRequest, validate_capture_request
 from ir_observability import generate_alertmanager_rules_yaml
 from ir_observability import generate_grafana_dashboard_json
 from ir_observability import render_prometheus_metrics
@@ -297,29 +297,47 @@ def handle_post(self, rid, path, qs, actor, raw_body) -> bool:
             return True
         try:
             body = json.loads(raw_body.decode("utf-8")) if raw_body else {}
-        except Exception:
+            if not isinstance(body, dict):
+                raise ValueError()
+        except (ValueError, UnicodeError):
             self._send_json(400, {"ok": False, "code": "INVALID_JSON", "request_id": rid}, rid)
             return True
-        cam_id = int(body.get("camera_id", 1))
-        cam = self.server.repo.get_camera(cam_id)
-        if not cam:
-            self._send_json(404, {"ok": False, "code": "CAMERA_NOT_FOUND", "request_id": rid}, rid)
+        try:
+            cam_id = body.get("camera_id", 1)
+            if type(cam_id) is not int or cam_id < 1:
+                raise ValueError("INVALID_CAMERA_ID")
+            cam = self.server.repo.get_camera(cam_id)
+            if not cam:
+                self._send_json(404, {"ok": False, "code": "CAMERA_NOT_FOUND", "request_id": rid}, rid)
+                return True
+            strings = ("driver", "username", "password", "simulate_mode", "auth_mode", "rtsp_profile")
+            if any(key in body and not isinstance(body[key], str) for key in strings):
+                raise ValueError("INVALID_CAPTURE_PARAMETERS")
+            cap_req = CaptureRequest(
+                camera_id=cam["id"],
+                camera_name=cam["camera_name"],
+                cabinet=cam["cabinet"],
+                channel_no=cam["channel_no"],
+                ip_address=cam["ip_address"],
+                driver=body.get("driver", "simulated"),
+                username=body.get("username", ""),
+                password=body.get("password", ""),
+                rtsp_port=body.get("rtsp_port", 554),
+                http_port=body.get("http_port", 80),
+                timeout_sec=body.get("timeout_sec", 3.0),
+                simulate_mode=body.get("simulate_mode", "normal"),
+                simulate_temp_c=body.get("simulate_temp_c"),
+                auth_mode=body.get("auth_mode", "digest"),
+                rtsp_profile=body.get("rtsp_profile", "hikvision"),
+                rtsp_stream=body.get("rtsp_stream", 0),
+                max_retries=body.get("max_retries", 0),
+                retry_delay_sec=body.get("retry_delay_sec", 0.25),
+                thermal_channel=body.get("thermal_channel", 2),
+            )
+            validate_capture_request(cap_req)
+        except (ValueError, TypeError, OverflowError):
+            self._send_json(422, {"ok": False, "code": "INVALID_CAPTURE_PARAMETERS", "request_id": rid}, rid)
             return True
-        cap_req = CaptureRequest(
-            camera_id=cam["id"],
-            camera_name=cam["camera_name"],
-            cabinet=cam["cabinet"],
-            channel_no=cam["channel_no"],
-            ip_address=cam["ip_address"],
-            driver=str(body.get("driver", "simulated")),
-            username=str(body.get("username", "")),
-            password=str(body.get("password", "")),
-            rtsp_port=int(body.get("rtsp_port", 554)),
-            http_port=int(body.get("http_port", 80)),
-            timeout_sec=float(body.get("timeout_sec", 3.0)),
-            simulate_mode=str(body.get("simulate_mode", "normal")),
-            simulate_temp_c=float(body["simulate_temp_c"]) if body.get("simulate_temp_c") is not None else None,
-        )
         cap_res = self.server.capture_manager.capture(cap_req)
         recorded_sample = None
         if cap_res.ok and cap_res.max_temp_c is not None:
