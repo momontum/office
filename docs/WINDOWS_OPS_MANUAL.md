@@ -1,6 +1,15 @@
 # Windows 10 x64 部署、打包与鸿蒙联调运维手册 (v2.5.0 GA)
 
-## 1. 环境准备
+## 1. Windows 使用与升级
+
+- 普通用户直接运行 EXE，无需安装 Python。绿色版完整解压，保留 `portable.flag`，不要从压缩包内直接启动。
+- 绿色版数据默认在 EXE 同目录 `data/`；普通 EXE 默认在 `%LOCALAPPDATA%\MomontumOpsWorkbench`。兼容旧版同目录或启动目录的现有库，多个候选目录冲突时停止，不自动覆盖。
+- 升级前彻底退出包括托盘中的 Office，备份 SQLite 数据库、配置、快照及任何 WAL/SHM 文件；不要覆盖 `data/`、旧数据库或配置。建议先在备份的副本测试。已有账号、数据不自动迁移到新位置。
+- 显式路径示例：`MomontumOpsWorkbench.exe --config "D:\OfficeData\ops_workbench_config.json" --db "D:\OfficeData\ops_ledger.sqlite3"`。显式参数与开机自启保持实际路径；建议绝对路径。
+- 新生产数据库默认无演示相机、温度及知识库记录。需要演示必须显式指定尚不存在的隔离库，例如 `MomontumOpsWorkbench.exe --demo --db demo-new.sqlite3`。
+- 解压 ZIP 内 `SHA256SUMS.txt` 为内容校验清单，CI 另提供 EXE 和 ZIP 文件 SHA-256；哈希不是代码签名。
+
+### 源码开发环境
 
 - 操作系统：Windows 10 x64（或 Linux 仅运行 `--headless` 服务模式）
 - Python 版本：3.10 或 3.11（推荐 3.11）
@@ -42,25 +51,24 @@ scrape_configs:
 
 ## 5. 红外抓图失败排查 (IR-09)
 
-- 在桌面端「抓图故障诊断」或鸿蒙 **NetOps Desk** 中运行诊断：
+- 在桌面端「抓图故障诊断」中运行诊断：
   - **被动诊断**：秒级扫描离线点位、非法 IP、重复通道号映射及未入账的孤立测温源，并关联运维知识库排障条目。
   - **主动探口**：对在线点位发起 TCP 轻量握手探测（默认 RTSP `554`、SDK `8000`），快速定位防火墙或相机服务端口故障。
 
 ## 6. Windows 单文件 `.exe` 打包与 CI 门禁
 
 ```powershell
-# 打包前强制通过全量测试与 24 项 GA 自动化冒烟门禁
+# 打包前强制通过全量测试与 712 项离线回归门禁
 pytest
-python smoke_gatekeeper.py
+python scripts/run_all_tests_offline.py
 
 # 使用 PyInstaller 生成单文件可执行程序
 pyinstaller --clean --noconfirm packaging/momontum_office.spec
 # 输出产物：dist/MomontumOpsWorkbench.exe
+python scripts/build_portable_windows.py
+# 输出绿色版 ZIP：dist/Office-v5.8.0-Windows-x64.zip
 ```
 
-## 7. 鸿蒙 Next（CamLedger Pro / NetOps Desk）局域网联调
+## 7. Windows 局域网共享
 
-1. 在 Windows 运维主机以局域网监听模式启动：
-   `MomontumOpsWorkbench.exe --headless --host 0.0.0.0 --port 8765`
-2. 放行 Windows 防火墙入站 TCP `8765` 端口（仅限专用/局域网配置文件）。
-3. 在鸿蒙工程中配置 `lanBaseUrl` 为运维主机内网地址（如 `http://192.168.10.100:8765`），`OpsGovernanceClient.ets` 会自动拦截非局域网地址并在页面销毁时释放 `Mcp-Session-Id`。
+默认仅监听本机。确需供其他授权 Windows 主机或浏览器访问时，可在受控内网启动服务：`MomontumOpsWorkbench.exe --headless --host 0.0.0.0 --port 8765`。仅允许必要的局域网入站连接，按现场要求设置 TLS 和账号权限。真实相机图形化凭据操作仅允许本机回环服务。

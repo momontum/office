@@ -83,6 +83,7 @@ a = Analysis(
         'cabinet_sla_report',
         'scheduler_orchestrator',
         'periodic_ops_report',
+        'app_version',
         'routes',
         'routes.common',
         'routes.ledger',
@@ -118,5 +119,6 @@ exe = EXE(
     upx_exclude=[],
     runtime_tmpdir=None,
     console=False,
+    version=str(root / 'packaging' / 'windows_version_info.txt'),
     disable_windowed_traceback=False,
 )

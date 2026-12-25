@@ -1,11 +1,17 @@
-# momontum/office — 运维工作台 & 鸿蒙 CamLedger Pro / NetOps Desk 共用治理后台 (v5.7.0 · 200-Endpoint Milestone)
+# momontum/office — Windows 10/11 x64 运维工作台 (v5.8.0 候选版)
 
 面向工业红外测温监控、摄像头台账治理与本地运维知识库的离线一体化工具集：
-- **Windows 10 x64 桌面端（PySide6 + SQLite WAL）**：内嵌局域网治理与 MCP 服务，支持单文件 `.exe` 打包。
+- **Windows 10/11 x64 桌面端（PySide6 + SQLite WAL）**：内嵌局域网治理与 MCP 服务，支持单文件 `.exe` 打包。
 - **200 端点局域网治理 API & OpenAPI 3.1.0**：默认只读防线、CIDR 白名单、防 DNS Rebinding、安全响应头与审计日志。
 - **Streamable HTTP MCP Server (`/mcp`)**：遵循 `2025-03-26` 协议，支持 JSON 与 `text/event-stream` SSE 双模式与 `Mcp-Session-Id` 生命周期管理，内置 38 个只读运维工具。
 - **红外测温可观测性**：原生暴露 Prometheus `/metrics`，一键导出 Alertmanager 规则 YAML 与 Grafana Top-5 热点看板 JSON。
-- **鸿蒙 Next 客户端（ArkTS / ArkUI）**：提供 `OpsGovernanceClient.ets`、`CamLedgerDashboardPage.ets`（台账与热点）与 `NetOpsDeskDiagnosticsPage.ets`（策略、WAL 摘要与抓图故障诊断）。
+- 本项目仅交付 Windows 桌面软件；保留原有鸿蒙目录作为历史兼容源码，不再开发、构建或将其作为发布门禁。
+
+## v5.8.0 Windows 候选发行（P417）
+
+CI 同时构建独立 EXE 和 `Office-v5.8.0-Windows-x64.zip`，校验 Windows 文件属性、运行时、OpenAPI、MCP 版本及绿色版解压启动。绿色版完整解压至可写目录，双击 EXE，数据保存在同目录 `data/`；独立 EXE 默认使用 `%LOCALAPPDATA%\MomontumOpsWorkbench`。保留已识别的旧库；若同时发现多个数据目录，停止启动并要求明确指定 `--config` 和 `--db`，不自动合并或覆盖。
+
+新建生产库不再自动填入演示相机及假温度；请导入真实台账。需要隔离演示时，明确执行 `MomontumOpsWorkbench.exe --demo --db demo-new.sqlite3`，该路径必须不存在。升级前彻底关闭程序并备份完整数据库、配置和快照，替换程序文件，不覆盖数据目录。本轮候选构建不等于已正式发行或签名。
 
 ## 快速开始
 
@@ -47,12 +53,11 @@ python -m desktop.main_app --headless --host 127.0.0.1 --port 8765
 
 `mcp_http_server.py` 保留 SQLite 仓库、MCP 协议、HTTP 请求安全入口和响应封装；`routes/` 按台账/知识库、遥测、联邦同步、报告巡检、系统治理、运维操作六个领域拆分 REST 业务。原有 200 个端点、鉴权规则、请求参数和响应契约保持不变。新增路由清单与权限回归检查；Windows 冻结打包显式包含各路由模块。
 
-## Windows 与鸿蒙周期运维（P413）
+## Windows 周期运维（P413）
 
 - Windows 第 6/10 个标签页提供五个调度器的实际运行数、四种模式预检与二次确认（管理员/运维员）、周报/月报 Markdown 原子导出。
 - 周报以 UTC 周一开始、月报以 UTC 当月第一天开始统计巡检结束、新建和解决工单；SLA、健康分和调度状态仍为当前快照，不是历史可用率。
-- 鸿蒙主标签页显示本周运维 KPI，并可进入治理诊断查看屏柜 SLA/MTTR；异常响应不会展示为零值，正在刷新时不沿用旧数据。
-- 保持 v5.7.0 和 200 端点不变；鸿蒙目前仅有源码级验证，尚需完整工程构建和真机联调。
+- 保持 200 个端点和既有接口权限不变。历史移动端兼容代码不纳入 Windows 发行范围。
 
 ## Web 大盘周期报告与调度器状态（P412）
 

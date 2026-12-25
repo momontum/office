@@ -1,6 +1,6 @@
 ; P299: momontum/office Windows 10 x64 Inno Setup 安装包脚本 (v3.5.0)
 #define MyAppName "Momontum Ops Workbench"
-#define MyAppVersion "5.7.0"
+#define MyAppVersion "5.8.0"
 #define MyAppPublisher "momontum/office"
 #define MyAppExeName "MomontumOpsWorkbench.exe"
 
@@ -9,7 +9,7 @@ AppId={{8F4E2D90-6C3B-4B7A-9F1E-202603500100}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
-DefaultDirName={autopf}\MomontumOpsWorkbench
+DefaultDirName={localappdata}\Programs\MomontumOpsWorkbench
 DefaultGroupName={#MyAppName}
 OutputDir=..\dist\installer
 OutputBaseFilename=MomontumOpsWorkbench-Setup-v{#MyAppVersion}-win64
@@ -31,7 +31,7 @@ Name: "autostart"; Description: "Start minimized to system tray on Windows logon
 Source: "..\dist\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\docs\WINDOWS_OPS_MANUAL.md"; DestDir: "{app}\docs"; Flags: ignoreversion
 Source: "..\scripts\manage_windows_service.ps1"; DestDir: "{app}\scripts"; Flags: ignoreversion
-Source: "..\SHA256SUMS.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\docs\CAMERA_INTEGRATION.md"; DestDir: "{app}\docs"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"

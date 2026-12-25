@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QApplication, QFileDialog, QInputDialog, QMainWindow, QMessageBox, QPushButton, QTabWidget,
 )
 
+from app_version import APP_VERSION
 from desktop.app_config import ConfigStore
 from desktop.main_app import launch_desktop_gui, start_embedded_server
 from desktop.ops_dashboard_widgets import AdminLoginDialog, CameraCaptureDialog, SchedulerAndReportControls
@@ -44,6 +45,10 @@ def main() -> None:
             window, = (w for w in app.topLevelWidgets() if isinstance(w, QMainWindow))
             tabs = window.findChild(QTabWidget)
             assert tabs.count() == 10 and window.isVisible()
+            assert f"v{APP_VERSION}" in window.windowTitle()
+            assert repo.query_cameras() == []
+            repo.seed_demo_data()  # isolated GUI fixture only
+            repo.update_camera(1, {"ip_address": "127.0.0.1"})
             buttons = {b.text(): b for b in window.findChildren(QPushButton)}
             buttons["管理员登录"].click()
             assert buttons["管理员登录"].text() == "退出管理员"
@@ -134,8 +139,7 @@ def main() -> None:
         camera.jpeg = _MINIMAL_JPEG_BYTES
         camera_worker = threading.Thread(target=camera.serve_forever, daemon=True)
         camera_worker.start()
-        server, repo, worker = start_embedded_server(port=0, db_path=":memory:", snapshot_dir=str(Path(tmp) / "camera_snapshots"))
-        repo.update_camera(1, {"ip_address": "127.0.0.1"})
+        server, repo, worker = start_embedded_server(port=0, db_path=":memory:", seed_demo=False, snapshot_dir=str(Path(tmp) / "camera_snapshots"))
         try:
             with (
                 patch.object(QInputDialog, "getText", return_value=(password, True)),

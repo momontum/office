@@ -1,0 +1,4367 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "CamLedger Pro / momontum-office Governance & MCP API",
+    "version": "5.8.0",
+    "description": "200-endpoint LAN read-only governance, IR observability, and Streamable HTTP MCP API."
+  },
+  "components": {
+    "securitySchemes": {
+      "BearerAuth": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    }
+  },
+  "paths": {
+    "/api/v1/healthz": {
+      "get": {
+        "operationId": "PRB-01",
+        "summary": "进程存活探针",
+        "tags": [
+          "probe"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P200",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/readyz": {
+      "get": {
+        "operationId": "PRB-02",
+        "summary": "SQLite 与 MCP 就绪探针",
+        "tags": [
+          "probe"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P200",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/livez": {
+      "get": {
+        "operationId": "PRB-03",
+        "summary": "事件循环与工作线程活性检查",
+        "tags": [
+          "probe"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P206",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/version": {
+      "get": {
+        "operationId": "PRB-04",
+        "summary": "构建版本与里程碑元信息",
+        "tags": [
+          "probe"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P206",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/metrics": {
+      "get": {
+        "operationId": "PRB-05",
+        "summary": "Prometheus 指标暴露端点",
+        "tags": [
+          "observability"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P207",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/governance/routes": {
+      "get": {
+        "operationId": "GOV-01",
+        "summary": "查询全量 200 端点治理目录",
+        "tags": [
+          "governance"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P203",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/governance/openapi.json": {
+      "get": {
+        "operationId": "GOV-02",
+        "summary": "导出 OpenAPI 3.1.0 规范",
+        "tags": [
+          "governance"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P206",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/governance/policy": {
+      "get": {
+        "operationId": "GOV-03",
+        "summary": "查看当前安全策略与只读开关",
+        "tags": [
+          "governance"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P206",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/governance/audit-logs": {
+      "get": {
+        "operationId": "GOV-04",
+        "summary": "分页查询审计日志",
+        "tags": [
+          "governance"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P206",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/governance/smoke-status": {
+      "get": {
+        "operationId": "GOV-05",
+        "summary": "获取最近一次冒烟门禁结果",
+        "tags": [
+          "governance"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P206",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/governance/smoke-run": {
+      "post": {
+        "operationId": "GOV-06",
+        "summary": "手动触发内部冒烟巡检",
+        "tags": [
+          "governance"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_admin",
+        "x-phase": "P206",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/governance/summary": {
+      "get": {
+        "operationId": "GOV-07",
+        "summary": "治理大盘汇总指标",
+        "tags": [
+          "governance"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P206",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/cameras": {
+      "get": {
+        "operationId": "CAM-01",
+        "summary": "按汇集屏柜/状态查询摄像头台账",
+        "tags": [
+          "ledger"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P203",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      },
+      "post": {
+        "operationId": "CAM-03",
+        "summary": "新增摄像头台账记录",
+        "tags": [
+          "ledger"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_admin",
+        "x-phase": "P206",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/cameras/{id}": {
+      "get": {
+        "operationId": "CAM-02",
+        "summary": "查询单个摄像头详情",
+        "tags": [
+          "ledger"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P206",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      },
+      "put": {
+        "operationId": "CAM-04",
+        "summary": "更新摄像头台账与备注",
+        "tags": [
+          "ledger"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_admin",
+        "x-phase": "P206",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "CAM-05",
+        "summary": "软删除摄像头记录",
+        "tags": [
+          "ledger"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_admin",
+        "x-phase": "P206",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/cameras/cabinets": {
+      "get": {
+        "operationId": "CAM-06",
+        "summary": "按汇集屏柜分组统计摄像头数量",
+        "tags": [
+          "ledger"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P206",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/cameras/offline": {
+      "get": {
+        "operationId": "CAM-07",
+        "summary": "快捷获取离线摄像头清单",
+        "tags": [
+          "ledger"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P206",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/cameras/export/template": {
+      "get": {
+        "operationId": "CAM-08",
+        "summary": "下载台账标准 Excel/CSV 导入模板",
+        "tags": [
+          "ledger"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P206",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/cameras/import/preview": {
+      "post": {
+        "operationId": "CAM-09",
+        "summary": "台账批量导入前预校验",
+        "tags": [
+          "ledger"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_admin",
+        "x-phase": "P206",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/cameras/import/commit": {
+      "post": {
+        "operationId": "CAM-10",
+        "summary": "提交台账批量导入事务",
+        "tags": [
+          "ledger"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_admin",
+        "x-phase": "P206",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/ir/hotspots": {
+      "get": {
+        "operationId": "IR-01",
+        "summary": "获取红外测温 Top-N 热点",
+        "tags": [
+          "telemetry"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P203",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/ir/hotspots/alerts": {
+      "get": {
+        "operationId": "IR-02",
+        "summary": "获取越限红外告警列表",
+        "tags": [
+          "telemetry"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P207",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/ir/cameras/{id}/history": {
+      "get": {
+        "operationId": "IR-03",
+        "summary": "查询指定通道红外温度曲线",
+        "tags": [
+          "telemetry"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P207",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/ir/samples": {
+      "post": {
+        "operationId": "IR-04",
+        "summary": "上报红外测温采样点",
+        "tags": [
+          "telemetry"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_operator",
+        "x-phase": "P207",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/ir/thresholds": {
+      "get": {
+        "operationId": "IR-05",
+        "summary": "查询各屏柜测温阈值配置",
+        "tags": [
+          "telemetry"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P207",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/ir/thresholds/{id}": {
+      "put": {
+        "operationId": "IR-06",
+        "summary": "修改测温告警阈值",
+        "tags": [
+          "telemetry"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_admin",
+        "x-phase": "P207",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/ir/alertmanager-rules": {
+      "get": {
+        "operationId": "IR-07",
+        "summary": "生成 Alertmanager 红外告警规则 YAML",
+        "tags": [
+          "observability"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P207",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/ir/grafana-dashboard": {
+      "get": {
+        "operationId": "IR-08",
+        "summary": "生成 Grafana 红外监控看板 JSON",
+        "tags": [
+          "observability"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P207",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/ir/capture-diagnostics": {
+      "get": {
+        "operationId": "IR-09",
+        "summary": "红外抓图故障排查诊断报告",
+        "tags": [
+          "telemetry"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P207",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/kb/articles": {
+      "get": {
+        "operationId": "KB-01",
+        "summary": "检索运维问题与解决方案知识库",
+        "tags": [
+          "knowledge_base"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P206",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      },
+      "post": {
+        "operationId": "KB-03",
+        "summary": "新增运维排障知识条目",
+        "tags": [
+          "knowledge_base"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_admin",
+        "x-phase": "P206",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/kb/articles/{id}": {
+      "get": {
+        "operationId": "KB-02",
+        "summary": "查看单条运维排障方案",
+        "tags": [
+          "knowledge_base"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P206",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      },
+      "put": {
+        "operationId": "KB-04",
+        "summary": "更新运维知识条目",
+        "tags": [
+          "knowledge_base"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_admin",
+        "x-phase": "P206",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "KB-05",
+        "summary": "归档或删除知识条目",
+        "tags": [
+          "knowledge_base"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_admin",
+        "x-phase": "P206",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/kb/categories": {
+      "get": {
+        "operationId": "KB-06",
+        "summary": "获取知识库分类统计",
+        "tags": [
+          "knowledge_base"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P206",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/mcp": {
+      "post": {
+        "operationId": "MCP-01",
+        "summary": "Streamable HTTP MCP JSON-RPC 2.0 入口（支持 JSON/SSE）",
+        "tags": [
+          "mcp"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_session",
+        "x-phase": "P202",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "MCP-02",
+        "summary": "显式销毁 MCP Session",
+        "tags": [
+          "mcp"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_session",
+        "x-phase": "P202",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/mcp/sessions": {
+      "get": {
+        "operationId": "MCP-03",
+        "summary": "查询活跃 MCP 会话统计",
+        "tags": [
+          "mcp"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P206",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/mcp/tools": {
+      "get": {
+        "operationId": "MCP-04",
+        "summary": "列出已注册只读 MCP 工具契约",
+        "tags": [
+          "mcp"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P206",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/login": {
+      "post": {
+        "operationId": "ADM-01",
+        "summary": "管理员凭据校验并签发短期 Token",
+        "tags": [
+          "auth"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P206",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "operationId": "ADM-02",
+        "summary": "注销当前管理员会话",
+        "tags": [
+          "auth"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_admin",
+        "x-phase": "P206",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/backup/sqlite-meta": {
+      "get": {
+        "operationId": "ADM-03",
+        "summary": "查看 SQLite WAL 状态与快照校验和",
+        "tags": [
+          "backup"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P206",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/backup/export": {
+      "post": {
+        "operationId": "ADM-04",
+        "summary": "导出只读 SQLite 脱敏备份包",
+        "tags": [
+          "backup"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_admin",
+        "x-phase": "P206",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/ir/capture/run": {
+      "post": {
+        "operationId": "IR-10",
+        "summary": "触发工业红外相机抓图/测温采集（带熔断保护）",
+        "tags": [
+          "telemetry"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_operator",
+        "x-phase": "P249",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/events/stream": {
+      "get": {
+        "operationId": "EVT-01",
+        "summary": "SSE 实时告警推送流（支持 Last-Event-ID 续传）",
+        "tags": [
+          "realtime"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P250",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/events/recent": {
+      "get": {
+        "operationId": "EVT-02",
+        "summary": "查询近期实时告警环形缓冲事件",
+        "tags": [
+          "realtime"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P250",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/federation/nodes": {
+      "get": {
+        "operationId": "FED-01",
+        "summary": "列出已登记局域网多节点运维工作台",
+        "tags": [
+          "federation"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P251",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      },
+      "post": {
+        "operationId": "FED-02",
+        "summary": "登记或更新局域网巡检对端节点（防 SSRF）",
+        "tags": [
+          "federation"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_admin",
+        "x-phase": "P251",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/federation/summary": {
+      "get": {
+        "operationId": "FED-03",
+        "summary": "并发扇出聚合多节点在线率与跨站红外告警",
+        "tags": [
+          "federation"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P251",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/federation/nodes/{id}": {
+      "delete": {
+        "operationId": "FED-04",
+        "summary": "移除已登记多节点巡检目标",
+        "tags": [
+          "federation"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_admin",
+        "x-phase": "P251",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/patrol/run": {
+      "post": {
+        "operationId": "PAT-01",
+        "summary": "手动触发单次全量巡检并生成 Markdown/HTML 日报",
+        "tags": [
+          "patrol"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_operator",
+        "x-phase": "P256",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/patrol/runs": {
+      "get": {
+        "operationId": "PAT-02",
+        "summary": "分页查询历史定时巡检记录与调度器状态",
+        "tags": [
+          "patrol"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P256",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/patrol/runs/{id}/report": {
+      "get": {
+        "operationId": "PAT-03",
+        "summary": "导出指定巡检日报（支持 markdown / html / json）",
+        "tags": [
+          "patrol"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P256",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/webhooks/alertmanager": {
+      "post": {
+        "operationId": "ALT-01",
+        "summary": "接收 Alertmanager Webhook 告警并幂等创建/关闭工单",
+        "tags": [
+          "alerting"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P257",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/alerts/tickets": {
+      "get": {
+        "operationId": "ALT-02",
+        "summary": "按状态查询告警工单列表",
+        "tags": [
+          "alerting"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P257",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/alerts/tickets/{id}/ack": {
+      "post": {
+        "operationId": "ALT-03",
+        "summary": "值班员确认或解决告警工单",
+        "tags": [
+          "alerting"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_operator",
+        "x-phase": "P257",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/alerts/silences": {
+      "get": {
+        "operationId": "ALT-04",
+        "summary": "查询当前生效告警静默窗口",
+        "tags": [
+          "alerting"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P257",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      },
+      "post": {
+        "operationId": "ALT-05",
+        "summary": "新增检修期临时告警静默窗口",
+        "tags": [
+          "alerting"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_operator",
+        "x-phase": "P257",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/storage/retention/status": {
+      "get": {
+        "operationId": "RET-01",
+        "summary": "查看抓图快照磁盘占用与巡检留存配额状态",
+        "tags": [
+          "storage"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P261",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/storage/retention/cleanup": {
+      "post": {
+        "operationId": "RET-02",
+        "summary": "执行快照与历史巡检滚动清理（支持 dry_run 预检）",
+        "tags": [
+          "storage"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_admin",
+        "x-phase": "P261",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/patrol/latest/report": {
+      "get": {
+        "operationId": "PAT-04",
+        "summary": "快捷获取最近一次巡检日报（markdown / html / json）",
+        "tags": [
+          "patrol"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P263",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/alerts/silences/{id}": {
+      "delete": {
+        "operationId": "ALT-06",
+        "summary": "提前撤销指定告警静默窗口",
+        "tags": [
+          "alerting"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_operator",
+        "x-phase": "P263",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/runbooks/execute": {
+      "post": {
+        "operationId": "RUN-01",
+        "summary": "触发自动化排障 Runbook 工作流并生成处置单草稿",
+        "tags": [
+          "runbook"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_operator",
+        "x-phase": "P266",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/runbooks/executions": {
+      "get": {
+        "operationId": "RUN-02",
+        "summary": "分页查询历史 Runbook 执行记录",
+        "tags": [
+          "runbook"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P266",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/runbooks/executions/{id}": {
+      "get": {
+        "operationId": "RUN-03",
+        "summary": "查看单条 Runbook 执行步骤与 Markdown 处置单",
+        "tags": [
+          "runbook"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P266",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/sync/export": {
+      "post": {
+        "operationId": "SYN-01",
+        "summary": "导出离线跨机房认证加密同步摆渡包",
+        "tags": [
+          "sync"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_admin",
+        "x-phase": "P267",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/sync/import": {
+      "post": {
+        "operationId": "SYN-02",
+        "summary": "解密验签并幂等合并离线同步摆渡包（支持 dry_run）",
+        "tags": [
+          "sync"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_admin",
+        "x-phase": "P267",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/dashboard": {
+      "get": {
+        "operationId": "WEB-01",
+        "summary": "局域网零安装轻量只读 Web 运维大盘",
+        "tags": [
+          "web_ui"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P268",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/me": {
+      "get": {
+        "operationId": "ADM-05",
+        "summary": "查询当前 Bearer Token 归属账号与 RBAC 角色",
+        "tags": [
+          "auth"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "bearer_any",
+        "x-phase": "P271",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/auth/users": {
+      "get": {
+        "operationId": "ADM-06",
+        "summary": "列出系统内 RBAC 账号与角色清单（脱敏无哈希）",
+        "tags": [
+          "auth"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "bearer_admin",
+        "x-phase": "P271",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "ADM-07",
+        "summary": "创建或更新 RBAC 账号密码与角色",
+        "tags": [
+          "auth"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_admin",
+        "x-phase": "P271",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/security/tls-status": {
+      "get": {
+        "operationId": "SEC-01",
+        "summary": "查询当前局域网 HTTPS/TLS 状态与证书 SHA-256 指纹",
+        "tags": [
+          "security"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P272",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/diagnostics/health-check": {
+      "get": {
+        "operationId": "DIA-01",
+        "summary": "执行 8 维度全站健康体检并输出 0-100 健康分",
+        "tags": [
+          "diagnostics"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P273",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/diagnostics/support-bundle": {
+      "post": {
+        "operationId": "DIA-02",
+        "summary": "导出诊断包 v2，包含体检、脱敏样本、周期摘要、屏柜 SLA、调度器和端点统计",
+        "tags": [
+          "diagnostics"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_admin",
+        "x-phase": "P273",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/auth/unlock": {
+      "post": {
+        "operationId": "ADM-08",
+        "summary": "管理员提前解除因多次登录失败触发防爆破锁定的 RBAC 账号",
+        "tags": [
+          "auth"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_admin",
+        "x-phase": "P276",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/mcp/capabilities": {
+      "get": {
+        "operationId": "MCP-05",
+        "summary": "查询 MCP Server 完整 Tools、Resources 与 Prompts 能力目录",
+        "tags": [
+          "mcp"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P277",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/governance/audit-logs/export": {
+      "get": {
+        "operationId": "GOV-08",
+        "summary": "按条件筛选并导出 UTF-8 BOM 持久化安全审计日志 CSV",
+        "tags": [
+          "governance"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "bearer_admin",
+        "x-phase": "P281",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/patrol/scheduler": {
+      "get": {
+        "operationId": "PAT-05",
+        "summary": "查询后台定时巡检调度器实时运行态与间隔参数",
+        "tags": [
+          "patrol"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P282",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      },
+      "post": {
+        "operationId": "PAT-06",
+        "summary": "运行期热配置并动态启停定时巡检守护线程",
+        "tags": [
+          "patrol"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_operator",
+        "x-phase": "P282",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/notifications/channels": {
+      "get": {
+        "operationId": "NTF-01",
+        "summary": "查询已配置的企业微信/钉钉/飞书告警外发通道",
+        "tags": [
+          "notifications"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P286",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      },
+      "post": {
+        "operationId": "NTF-02",
+        "summary": "新增或更新告警外发 Webhook 通道（防 SSRF + 限流配置）",
+        "tags": [
+          "notifications"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_admin",
+        "x-phase": "P286",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/notifications/channels/{id}": {
+      "delete": {
+        "operationId": "NTF-03",
+        "summary": "删除指定告警外发通道",
+        "tags": [
+          "notifications"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_admin",
+        "x-phase": "P286",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/notifications/test": {
+      "post": {
+        "operationId": "NTF-04",
+        "summary": "触发告警外发测试或重放待重试队列",
+        "tags": [
+          "notifications"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_operator",
+        "x-phase": "P286",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/notifications/outbox": {
+      "get": {
+        "operationId": "NTF-05",
+        "summary": "查询外发投递记录、限流丢弃与待重试/死信队列",
+        "tags": [
+          "notifications"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P286",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/backup/scheduler": {
+      "get": {
+        "operationId": "BAK-01",
+        "summary": "查询定时自动脱敏热备调度状态与本地留存备份清单",
+        "tags": [
+          "backup"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P287",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      },
+      "post": {
+        "operationId": "BAK-02",
+        "summary": "热配置定时热备间隔/留存份数、启停守护线程或立即执行一次",
+        "tags": [
+          "backup"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_admin",
+        "x-phase": "P287",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/notifications/bridge": {
+      "get": {
+        "operationId": "NTF-06",
+        "summary": "查询告警总线至企业 IM 外发通道自动异步桥接状态",
+        "tags": [
+          "notifications"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P291",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      },
+      "post": {
+        "operationId": "NTF-07",
+        "summary": "运行期启停告警自动外发桥接或调整最低推送告警级别",
+        "tags": [
+          "notifications"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_operator",
+        "x-phase": "P291",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/cameras/export/csv": {
+      "get": {
+        "operationId": "CAM-11",
+        "summary": "批量导出全量摄像头台账 UTF-8 BOM CSV（自定义列保留且备注置尾）",
+        "tags": [
+          "ledger"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P292",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/ir/hotspots/export/csv": {
+      "get": {
+        "operationId": "IR-11",
+        "summary": "批量导出红外测温热点与越限状态 UTF-8 BOM CSV",
+        "tags": [
+          "telemetry"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P292",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/reports/cabinet-summary": {
+      "get": {
+        "operationId": "RPT-01",
+        "summary": "按汇集屏柜联合统计台账在线率、最高红外温与工单报表（json/csv/markdown）",
+        "tags": [
+          "reporting"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P292",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/ir/trends": {
+      "get": {
+        "operationId": "IR-12",
+        "summary": "分析各摄像头红外温升斜率、单步跳变与风险等级",
+        "tags": [
+          "telemetry"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P296",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/ir/trends/anomalies": {
+      "get": {
+        "operationId": "IR-13",
+        "summary": "快捷获取温升异常或越限高风险摄像头清单",
+        "tags": [
+          "telemetry"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P296",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/patrol/compare": {
+      "get": {
+        "operationId": "PAT-07",
+        "summary": "对比两次巡检的在线率、抓图失败、越限与工单变化",
+        "tags": [
+          "patrol"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P296",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/system/config": {
+      "get": {
+        "operationId": "SYS-01",
+        "summary": "查看脱敏后的当前服务运行时配置快照",
+        "tags": [
+          "system"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "bearer_admin",
+        "x-phase": "P297",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/system/upgrade-preflight": {
+      "get": {
+        "operationId": "SYS-02",
+        "summary": "执行 6 项离线版本升级前环境与数据完整性预检",
+        "tags": [
+          "system"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P297",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/system/overview": {
+      "get": {
+        "operationId": "SYS-03",
+        "summary": "一次拉取全站 200 端点、MCP、在线率与调度器全景运行态",
+        "tags": [
+          "system"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P297",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/mcp/sessions/prune": {
+      "post": {
+        "operationId": "MCP-06",
+        "summary": "管理员手动清理过期或空闲 MCP 会话并返回剩余活跃数",
+        "tags": [
+          "mcp"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_admin",
+        "x-phase": "P298",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/kb/search/ranked": {
+      "get": {
+        "operationId": "KB-07",
+        "summary": "多关键词相关性排序检索运维知识库并返回高亮片段",
+        "tags": [
+          "knowledge_base"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P301",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/maintenance/windows": {
+      "get": {
+        "operationId": "MNT-01",
+        "summary": "查询计划检修维护窗口日历列表",
+        "tags": [
+          "maintenance"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P302",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      },
+      "post": {
+        "operationId": "MNT-02",
+        "summary": "创建计划检修维护窗口并自动联动告警静默",
+        "tags": [
+          "maintenance"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_operator",
+        "x-phase": "P302",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/maintenance/windows/{id}/complete": {
+      "post": {
+        "operationId": "MNT-03",
+        "summary": "结束计划检修窗口并自动撤销关联告警静默",
+        "tags": [
+          "maintenance"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_operator",
+        "x-phase": "P302",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/handovers": {
+      "get": {
+        "operationId": "SHF-01",
+        "summary": "查询值班员交接班日志与未闭环继承清单",
+        "tags": [
+          "handover"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P306",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      },
+      "post": {
+        "operationId": "SHF-02",
+        "summary": "创建交接班日志并自动快照继承未闭环工单/检修窗口/红外告警",
+        "tags": [
+          "handover"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_operator",
+        "x-phase": "P306",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/handovers/{id}/ack": {
+      "post": {
+        "operationId": "SHF-03",
+        "summary": "接班人确认交接班日志并闭环留痕",
+        "tags": [
+          "handover"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_operator",
+        "x-phase": "P306",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/cameras/probe-batch": {
+      "post": {
+        "operationId": "CAM-12",
+        "summary": "批量并发探测摄像头 TCP 连通性并可选回写在线/离线状态",
+        "tags": [
+          "ledger"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_operator",
+        "x-phase": "P307",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/system/ui-preferences": {
+      "post": {
+        "operationId": "SYS-04",
+        "summary": "更新并持久化桌面端语言 (zh-CN/en-US) 与主题 (light/dark) 配置",
+        "tags": [
+          "system"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_admin",
+        "x-phase": "P308",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/federation/sync": {
+      "get": {
+        "operationId": "FED-05",
+        "summary": "查询多节点联邦周期同步状态与历史快照",
+        "tags": [
+          "federation"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P311",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      },
+      "post": {
+        "operationId": "FED-06",
+        "summary": "热配置联邦周期同步启停/间隔或立即执行一次同步",
+        "tags": [
+          "federation"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_operator",
+        "x-phase": "P311",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/backup/export-chunked": {
+      "post": {
+        "operationId": "BAK-03",
+        "summary": "导出带分片 SHA-256 校验的离线分卷备份归档 ZIP",
+        "tags": [
+          "backup"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_admin",
+        "x-phase": "P312",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/backup/verify-chunked": {
+      "post": {
+        "operationId": "BAK-04",
+        "summary": "校验并无损重组分卷备份归档 ZIP",
+        "tags": [
+          "backup"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_admin",
+        "x-phase": "P312",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/sync/diff-preview": {
+      "post": {
+        "operationId": "SYN-03",
+        "summary": "解密验签离线同步包并预览台账新增/更新/冲突、知识库与阈值差异",
+        "tags": [
+          "sync"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_admin",
+        "x-phase": "P316",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/ir/profiles": {
+      "get": {
+        "operationId": "IR-14",
+        "summary": "查询内置红外测温阈值模板库与当前生效基线状态",
+        "tags": [
+          "telemetry"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P317",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/ir/profiles/apply": {
+      "post": {
+        "operationId": "IR-15",
+        "summary": "将指定季节/负荷阈值模板批量应用至摄像头阈值与热点告警",
+        "tags": [
+          "telemetry"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_admin",
+        "x-phase": "P317",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/reports/ops-digest": {
+      "get": {
+        "operationId": "RPT-02",
+        "summary": "一键生成全量运维合集报告（Markdown 汇总巡检、屏柜、交接班、体检与趋势）",
+        "tags": [
+          "reporting"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P318",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/reports/ops-digest/export": {
+      "post": {
+        "operationId": "RPT-03",
+        "summary": "管理员导出全量运维合集报告文件并写入审计留痕",
+        "tags": [
+          "reporting"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_admin",
+        "x-phase": "P318",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/cameras/revisions": {
+      "get": {
+        "operationId": "CAM-13",
+        "summary": "查询摄像头台账变更历史版本快照清单",
+        "tags": [
+          "ledger"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P321",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/cameras/revisions/{id}/rollback": {
+      "post": {
+        "operationId": "CAM-14",
+        "summary": "按指定快照版本一键原子回滚摄像头台账记录",
+        "tags": [
+          "ledger"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_admin",
+        "x-phase": "P321",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/sync/merge": {
+      "post": {
+        "operationId": "SYN-04",
+        "summary": "按冲突策略 (local_wins/remote_wins/merge_prefer_online) 合并加密包并生成回执",
+        "tags": [
+          "sync"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_admin",
+        "x-phase": "P322",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/reports/ops-digest/summary": {
+      "get": {
+        "operationId": "RPT-04",
+        "summary": "获取全量运维合集报告元数据摘要（不含长正文）",
+        "tags": [
+          "reporting"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P318",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/sync/preview-sessions": {
+      "post": {
+        "operationId": "SYN-05",
+        "summary": "创建并持久化离线同步差异预览会话",
+        "tags": [
+          "sync"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_admin",
+        "x-phase": "P326",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      },
+      "get": {
+        "operationId": "SYN-06",
+        "summary": "查询历史离线同步差异预览会话清单",
+        "tags": [
+          "sync"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P326",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/sync/preview-sessions/{id}/apply": {
+      "post": {
+        "operationId": "SYN-07",
+        "summary": "按已核准的差异预览会话校验哈希并执行合并",
+        "tags": [
+          "sync"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_admin",
+        "x-phase": "P326",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/ir/profiles/cabinet-overrides": {
+      "get": {
+        "operationId": "IR-16",
+        "summary": "查询按汇集屏柜差异化覆写的红外阈值列表",
+        "tags": [
+          "telemetry"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P327",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      },
+      "post": {
+        "operationId": "IR-17",
+        "summary": "设置或撤销指定汇集屏柜的红外测温阈值覆写",
+        "tags": [
+          "telemetry"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_admin",
+        "x-phase": "P327",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/backup/resume-chunked": {
+      "post": {
+        "operationId": "BAK-05",
+        "summary": "检查分卷归档缺失/损坏分片并支持补传分片无损重组",
+        "tags": [
+          "backup"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_admin",
+        "x-phase": "P328",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/federation/failover-plan": {
+      "get": {
+        "operationId": "FED-07",
+        "summary": "计算多节点联邦健康权重评分与自动故障转移主备路由",
+        "tags": [
+          "federation"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P331",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/cameras/quality-audit": {
+      "get": {
+        "operationId": "CAM-15",
+        "summary": "执行台账与红外热点跨表质量审计（重复IP/通道冲突/孤立测温源）",
+        "tags": [
+          "ledger"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P332",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/system/tray-actions": {
+      "get": {
+        "operationId": "SYS-05",
+        "summary": "查询桌面系统托盘与快捷治理操作清单",
+        "tags": [
+          "system"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P333",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/cameras/quality-remediation": {
+      "get": {
+        "operationId": "CAM-16",
+        "summary": "生成台账质量问题修复建议清单（支持 json / csv）",
+        "tags": [
+          "ledger"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P336",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/federation/failover-events": {
+      "get": {
+        "operationId": "FED-08",
+        "summary": "查询主备故障转移切换历史记录与当前冷却状态",
+        "tags": [
+          "federation"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P337",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/federation/failover-evaluate": {
+      "post": {
+        "operationId": "FED-09",
+        "summary": "触发主备节点权重评估、冷却防抖判定或强制切主",
+        "tags": [
+          "federation"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_admin",
+        "x-phase": "P337",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/system/migrations": {
+      "get": {
+        "operationId": "SYS-06",
+        "summary": "查询 SQLite Schema 迁移历史与当前版本状态",
+        "tags": [
+          "system"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P339",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/cameras/quality-remediation/apply": {
+      "post": {
+        "operationId": "CAM-17",
+        "summary": "一键批量补录孤立红外测温源至摄像头台账（支持 dry_run）",
+        "tags": [
+          "ledger"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_admin",
+        "x-phase": "P341",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/federation/sync/trends": {
+      "get": {
+        "operationId": "FED-10",
+        "summary": "聚合多节点联邦同步快照的健康率、延迟与稳定性趋势",
+        "tags": [
+          "federation"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P342",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/backup/resume-states": {
+      "get": {
+        "operationId": "BAK-06",
+        "summary": "查询离线备份分卷校验与断点续传历史状态",
+        "tags": [
+          "backup"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P343",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/system/capabilities-matrix": {
+      "get": {
+        "operationId": "SYS-07",
+        "summary": "汇总端点总数、MCP 能力、Schema 版本与迁移完整性",
+        "tags": [
+          "system"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P344",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/cameras/field-rules": {
+      "get": {
+        "operationId": "CAM-18",
+        "summary": "查询台账自定义扩展字段校验规则清单",
+        "tags": [
+          "ledger"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P346",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      },
+      "post": {
+        "operationId": "CAM-19",
+        "summary": "新增或更新台账自定义扩展字段校验规则（required/regex/enum）",
+        "tags": [
+          "ledger"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_admin",
+        "x-phase": "P346",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/cameras/field-rules/validate": {
+      "get": {
+        "operationId": "CAM-20",
+        "summary": "按已启用规则批量校验当前摄像头台账合规性",
+        "tags": [
+          "ledger"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P346",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/federation/sync/diff": {
+      "get": {
+        "operationId": "FED-11",
+        "summary": "对比相邻两次联邦同步快照的节点状态与告警漂移明细",
+        "tags": [
+          "federation"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P347",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/cameras/field-rules/remediate": {
+      "post": {
+        "operationId": "CAM-21",
+        "summary": "按已启用扩展字段规则一键批量补默认值（支持 dry_run）",
+        "tags": [
+          "ledger"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_admin",
+        "x-phase": "P351",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/federation/sync/diff/report": {
+      "get": {
+        "operationId": "FED-12",
+        "summary": "导出联邦同步快照差异对比 Markdown 简报",
+        "tags": [
+          "federation"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P352",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/system/compliance-summary": {
+      "get": {
+        "operationId": "SYS-08",
+        "summary": "汇总台账质量分、扩展字段合规率与迁移状态",
+        "tags": [
+          "system"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P353",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/cameras/field-rules/{id}": {
+      "delete": {
+        "operationId": "CAM-22",
+        "summary": "删除指定台账自定义扩展字段校验规则",
+        "tags": [
+          "ledger"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_admin",
+        "x-phase": "P356",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/system/governance-snapshot": {
+      "get": {
+        "operationId": "SYS-09",
+        "summary": "导出全站健康体检、台账合规与联邦主备全景治理快照",
+        "tags": [
+          "system"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P357",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/system/milestones": {
+      "get": {
+        "operationId": "SYS-10",
+        "summary": "查询 P201-P360 整阶段 200 端点里程碑与全端统计摘要",
+        "tags": [
+          "system"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P357",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/mcp/health": {
+      "get": {
+        "operationId": "MCP-07",
+        "summary": "探测 Streamable HTTP MCP 服务端工具/资源/Prompt 与活跃会话健康态",
+        "tags": [
+          "mcp"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P357",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/observability/grafana/dashboard-v4": {
+      "get": {
+        "operationId": "OBS-06",
+        "summary": "导出 Grafana v4 全景运维仪表盘 JSON（含质量分/违规/SLA升级面板）",
+        "tags": [
+          "observability"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P361",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/alerts/escalation/rules": {
+      "get": {
+        "operationId": "ALT-07",
+        "summary": "查询告警工单按级别配置的 SLA 超时升级规则",
+        "tags": [
+          "alerting"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P362",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      },
+      "post": {
+        "operationId": "ALT-08",
+        "summary": "新增或更新告警工单 SLA 超时升级规则",
+        "tags": [
+          "alerting"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_admin",
+        "x-phase": "P362",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/alerts/escalation/evaluate": {
+      "post": {
+        "operationId": "ALT-09",
+        "summary": "扫描未确认告警工单并触发超时 SLA 自动升级（支持 dry_run）",
+        "tags": [
+          "alerting"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_operator",
+        "x-phase": "P362",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/alerts/escalation/logs": {
+      "get": {
+        "operationId": "ALT-10",
+        "summary": "查询告警工单 SLA 超时升级历史记录",
+        "tags": [
+          "alerting"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P362",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/alerts/escalation/scheduler": {
+      "get": {
+        "operationId": "ALT-11",
+        "summary": "查询告警 SLA 升级后台守护调度器运行状态",
+        "tags": [
+          "alerting"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P366",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      },
+      "post": {
+        "operationId": "ALT-12",
+        "summary": "热配置告警 SLA 升级守护线程启停/间隔或立即执行扫描",
+        "tags": [
+          "alerting"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_operator",
+        "x-phase": "P366",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/observability/alertmanager/rules-v4": {
+      "get": {
+        "operationId": "OBS-07",
+        "summary": "导出涵盖红外/台账质量/字段违规/SLA升级的 Alertmanager v4 规则 YAML",
+        "tags": [
+          "observability"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P367",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/observability/stack-bundle": {
+      "get": {
+        "operationId": "OBS-08",
+        "summary": "一键导出 Prometheus + Alertmanager + Grafana v4 + Docker Compose 全量部署 ZIP 包",
+        "tags": [
+          "observability"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P371",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/cameras/{id}/timeline": {
+      "get": {
+        "operationId": "CAM-23",
+        "summary": "反查指定摄像头的测温采样、告警工单、SLA升级、检修与台账修订全生命周期时间线",
+        "tags": [
+          "ledger"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P372",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/oncall/shifts": {
+      "get": {
+        "operationId": "ONC-01",
+        "summary": "查询值班排班表与当前生效值班人/外发通道（支持 ?hour=0..23 模拟）",
+        "tags": [
+          "oncall"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P376",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      },
+      "post": {
+        "operationId": "ONC-02",
+        "summary": "新增或更新值班排班班次及绑定企业 IM 外发通道",
+        "tags": [
+          "oncall"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_admin",
+        "x-phase": "P376",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/oncall/shifts/{id}": {
+      "delete": {
+        "operationId": "ONC-03",
+        "summary": "删除指定值班排班班次",
+        "tags": [
+          "oncall"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_admin",
+        "x-phase": "P376",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/cameras/firmware-audit": {
+      "get": {
+        "operationId": "FW-01",
+        "summary": "汇总摄像头固件版本与配置基线偏差审计报告",
+        "tags": [
+          "ledger"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P377",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      },
+      "post": {
+        "operationId": "FW-02",
+        "summary": "批量上报或登记摄像头固件版本与配置校验和",
+        "tags": [
+          "ledger"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_operator",
+        "x-phase": "P377",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/cameras/firmware-audit/export/csv": {
+      "get": {
+        "operationId": "FW-03",
+        "summary": "导出摄像头固件与配置基线审计 UTF-8 BOM CSV",
+        "tags": [
+          "ledger"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P377",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/oncall/route-preview": {
+      "get": {
+        "operationId": "ONC-04",
+        "summary": "预览当前/指定时段生效值班排班对应的外发通道与 @值班人 路由",
+        "tags": [
+          "oncall"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P381",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/oncall/dispatch": {
+      "post": {
+        "operationId": "ONC-05",
+        "summary": "按生效值班排班自动路由外发告警并附带 @值班人 提醒（支持 dry_run）",
+        "tags": [
+          "oncall"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_operator",
+        "x-phase": "P381",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/cameras/firmware-audit/tickets": {
+      "post": {
+        "operationId": "FW-04",
+        "summary": "将固件过期与配置漂移点位批量生成幂等告警工单（支持 dry_run）",
+        "tags": [
+          "ledger"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_operator",
+        "x-phase": "P382",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/cameras/firmware-audit/upgrade-plan": {
+      "get": {
+        "operationId": "FW-05",
+        "summary": "按汇集屏柜与目标基线生成摄像头固件升级整改计划（json/markdown）",
+        "tags": [
+          "ledger"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P382",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/cameras/firmware-audit/schedule-maintenance": {
+      "post": {
+        "operationId": "FW-06",
+        "summary": "将固件升级计划一键转为按屏柜分组的计划检修窗口并自动联动告警静默",
+        "tags": [
+          "ledger"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_operator",
+        "x-phase": "P386",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/oncall/summary": {
+      "get": {
+        "operationId": "ONC-06",
+        "summary": "汇总当前值班排班、命中的外发通道与待整改固件批次数",
+        "tags": [
+          "oncall"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P387",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/system/desktop-tabs": {
+      "get": {
+        "operationId": "SYS-11",
+        "summary": "查询 PySide6 Windows 桌面工作台 10 个功能标签页元数据清单",
+        "tags": [
+          "system"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P387",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/reports/archives": {
+      "get": {
+        "operationId": "RPT-05",
+        "summary": "按报告类型与关键词检索历史归档运维报告清单",
+        "tags": [
+          "reporting"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P391",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      },
+      "post": {
+        "operationId": "RPT-06",
+        "summary": "将当前运维合集/巡检/固件整改计划一键快照归档至 SQLite",
+        "tags": [
+          "reporting"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_operator",
+        "x-phase": "P391",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/reports/archives/{id}": {
+      "get": {
+        "operationId": "RPT-07",
+        "summary": "查询指定历史归档运维报告详情与完整 Markdown 正文",
+        "tags": [
+          "reporting"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P391",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "RPT-10",
+        "summary": "管理员删除指定历史归档运维报告记录",
+        "tags": [
+          "reporting"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_admin",
+        "x-phase": "P396",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/cameras/tags": {
+      "get": {
+        "operationId": "TAG-01",
+        "summary": "查询摄像头台账标签汇总与按标签筛选的点位清单",
+        "tags": [
+          "ledger"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P392",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/cameras/tags/batch": {
+      "post": {
+        "operationId": "TAG-02",
+        "summary": "批量为摄像头台账增删或替换标签（add/remove/replace）",
+        "tags": [
+          "ledger"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_operator",
+        "x-phase": "P392",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/cameras/tags/{tag}/probe": {
+      "post": {
+        "operationId": "TAG-03",
+        "summary": "按标签筛选摄像头执行批量并发 TCP 测活并可选回写状态",
+        "tags": [
+          "ledger"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_operator",
+        "x-phase": "P392",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/cameras/tags/{tag}/export/csv": {
+      "get": {
+        "operationId": "TAG-04",
+        "summary": "按标签导出摄像头台账 UTF-8 BOM CSV 清单",
+        "tags": [
+          "ledger"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P392",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/reports/archives/scheduler": {
+      "get": {
+        "operationId": "RPT-08",
+        "summary": "查询运维报告周期自动归档与滚动清理调度器状态",
+        "tags": [
+          "reporting"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P396",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      },
+      "post": {
+        "operationId": "RPT-09",
+        "summary": "热配置报告周期自动归档启停/间隔/类型/保留数或立即归档一次",
+        "tags": [
+          "reporting"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_operator",
+        "x-phase": "P396",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/system/p400-signoff": {
+      "get": {
+        "operationId": "SYS-12",
+        "summary": "导出 P1-P400 400阶段全周期终验封版指标与五调度器运行总览",
+        "tags": [
+          "system"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P399",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/runbooks/auto-triggers": {
+      "get": {
+        "operationId": "RBK-05",
+        "summary": "查询告警工单自动触发排障 Runbook 绑定规则清单",
+        "tags": [
+          "runbooks"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P401",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      },
+      "post": {
+        "operationId": "RBK-06",
+        "summary": "新增或更新告警自动触发排障 Runbook 规则",
+        "tags": [
+          "runbooks"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_admin",
+        "x-phase": "P401",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/runbooks/auto-triggers/{id}": {
+      "delete": {
+        "operationId": "RBK-07",
+        "summary": "删除指定告警自动触发排障 Runbook 规则",
+        "tags": [
+          "runbooks"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_admin",
+        "x-phase": "P401",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/runbooks/auto-triggers/evaluate": {
+      "post": {
+        "operationId": "RBK-08",
+        "summary": "扫描活跃告警工单并幂等触发匹配排障 Runbook（支持 dry_run）",
+        "tags": [
+          "runbooks"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_operator",
+        "x-phase": "P401",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/reports/cabinet-sla": {
+      "get": {
+        "operationId": "RPT-11",
+        "summary": "按汇集屏柜统计在线 SLA 可用率与工单 MTTR（支持 json/markdown/csv）",
+        "tags": [
+          "reporting"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P402",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/system/schedulers": {
+      "get": {
+        "operationId": "SYS-13",
+        "summary": "统一汇总五大后台守护调度器实时运行态与累计指标",
+        "tags": [
+          "system"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P403",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/system/schedulers/profiles": {
+      "get": {
+        "operationId": "SCH-01",
+        "summary": "查询五大后台调度器预设运行模式清单（day_ops/night_watch/maintenance_quiet/all_paused）",
+        "tags": [
+          "system"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P406",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/system/schedulers/apply-profile": {
+      "post": {
+        "operationId": "SCH-02",
+        "summary": "一键按预设运行模式批量启停并配置五大后台调度器（支持 dry_run）",
+        "tags": [
+          "system"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_operator",
+        "x-phase": "P406",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/system/schedulers/batch": {
+      "post": {
+        "operationId": "SCH-03",
+        "summary": "管理员按自定义映射批量启停或调整多个后台调度器参数",
+        "tags": [
+          "system"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_admin",
+        "x-phase": "P406",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/reports/periodic": {
+      "get": {
+        "operationId": "RPT-12",
+        "summary": "生成全站运维周报或月报聚合报表（period=weekly|monthly, format=json|markdown）",
+        "tags": [
+          "reporting"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P407",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/reports/periodic/archive": {
+      "post": {
+        "operationId": "RPT-13",
+        "summary": "一键生成全站周报或月报并持久化归档至 ops_report_archives",
+        "tags": [
+          "reporting"
+        ],
+        "x-read-only": false,
+        "x-auth-mode": "bearer_operator",
+        "x-phase": "P407",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/reports/periodic/summary": {
+      "get": {
+        "operationId": "RPT-14",
+        "summary": "获取周期运维核心 KPI 轻量摘要（不含长 Markdown 正文）",
+        "tags": [
+          "reporting"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P407",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/observability/metrics/cabinet-summary": {
+      "get": {
+        "operationId": "OBS-09",
+        "summary": "查询各汇集屏柜 Prometheus 可用率、MTTR 与调度器运行计数指标快照",
+        "tags": [
+          "observability"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P408",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/system/200-endpoints-signoff": {
+      "get": {
+        "operationId": "SYS-14",
+        "summary": "导出 200 端点整百里程碑全仓能力、分组分布与五调度器签收报告",
+        "tags": [
+          "system"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P409",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/system/endpoints/stats": {
+      "get": {
+        "operationId": "SYS-15",
+        "summary": "按功能域、只读/写操作属性与鉴权模式统计全部 200 个治理端点分布",
+        "tags": [
+          "system"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P409",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    },
+    "/api/v1/mcp/tools/catalog": {
+      "get": {
+        "operationId": "MCP-08",
+        "summary": "结构化输出全部只读 MCP 工具名称、描述与输入 Schema 目录",
+        "tags": [
+          "mcp"
+        ],
+        "x-read-only": true,
+        "x-auth-mode": "lan_only",
+        "x-phase": "P409",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden (LAN IP or Origin guard blocked)"
+          }
+        }
+      }
+    }
+  }
+}

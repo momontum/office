@@ -2,7 +2,7 @@
 import re
 
 MCP_PROTOCOL_VERSION = "2025-03-26"
-SERVER_VERSION = "5.7.0"
+from app_version import APP_VERSION as SERVER_VERSION
 _RE_CAMERA_ID = re.compile(r"^/api/v1/cameras/(\d+)$")
 _RE_KB_ID = re.compile(r"^/api/v1/kb/articles/(\d+)$")
 _RE_IR_HISTORY = re.compile(r"^/api/v1/ir/cameras/(\d+)/history$")

@@ -1,6 +1,8 @@
 """P206: 200 端点治理 API 契约注册中心、一致性校验与 OpenAPI 3.1.0 导出器"""
 from __future__ import annotations
 
+from app_version import APP_VERSION
+
 from dataclasses import asdict, dataclass
 from typing import Any, Dict, List, Tuple
 
@@ -336,7 +338,7 @@ def list_catalog_dicts() -> List[Dict[str, Any]]:
     return [asdict(ep) for ep in GOVERNANCE_ENDPOINTS]
 
 
-def export_openapi_spec(version: str = "2.1.0-p210") -> Dict[str, Any]:
+def export_openapi_spec(version: str = APP_VERSION) -> Dict[str, Any]:
     paths: Dict[str, Dict[str, Any]] = {}
     for ep in GOVERNANCE_ENDPOINTS:
         method_lower = ep.method.lower()

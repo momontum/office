@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "momontum-ops-workbench"
-version = "5.7.0"
-description = "Windows 10 x64 运维辅助工作台、45 端点局域网只读治理后台、红外测温可观测性与 Streamable HTTP MCP 服务（兼容鸿蒙 CamLedger Pro / NetOps Desk）"
+version = "5.8.0"
+description = "Windows 10/11 x64 运维工作台、200 端点局域网治理、红外测温和 MCP 服务"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = []

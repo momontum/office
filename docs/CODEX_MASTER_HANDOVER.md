@@ -1,8 +1,10 @@
-# `momontum/office` & `CamLedger Pro / NetOps Desk` 全栈工程设计文档与 Codex 交接手册 (`v5.7.0`, P1–P410)
+# momontum/office Windows 工作台工程设计与交接手册（v5.8.0 候选版）
 
 > 本文档由 `v5.7.0`（200 端点整百里程碑）真实代码库自动核对并生成，供 **OpenAI Codex** 或工程团队直接接手继续研发、重构、测试与发版。
 
-## 1. 交付应用清单与整体架构
+> P417 范围修正：本项目唯一交付平台为 Windows 10/11 x64；保留其内嵌服务和 Web 大盘。下文的鸿蒙内容均为历史兼容资料，不继续开发或作为 Windows 发行验收条件。
+
+## 1. 历史架构清单与 Windows 交付范围
 
 本仓库以**单仓一体化（Monorepo）**方式承载 4 个协同应用形态，全部共享同一套 SQLite WAL 数据内核与 200 端点局域网治理服务：
 
@@ -982,8 +984,10 @@ CREATE TABLE thermal_profiles (
    原始任务：**离线诊断支持包 v2（`support_bundle.py` 增强）**：将周报/月报摘要、汇集屏柜 SLA/MTTR CSV、五大调度器实时状态与 200 端点统计快照纳入 `POST /api/v1/diagnostics/support-bundle` 导出的 ZIP 诊断包，并同步更新内部校验清单。
 2. **P412 · Web 大盘模式编排状态条与周报预览抽屉（源码已实现，Windows CI #4 已通过）**：复用只读状态与周期报告接口，已新增 Python/Node 回归。
    原始任务：**Web 大盘 v5.8 模式编排状态条与周报预览抽屉（`web_dashboard.py`）**：在 `/dashboard` 顶栏新增「周报/月报预览」只读抽屉与五大调度器运行态徽章（只读展示运行数 `X/5` 与各线程最后执行时间）。
-3. **P413 · 桌面端与鸿蒙端联动（源码已实现；Windows CI #5 已通过，待鸿蒙真机联调）**：在 PySide6 Tab 6/Tab 10 增加「一键切换调度器模式（`day_ops`/`night_watch`/`maintenance_quiet`/`all_paused`）」与「导出周报/月报 Markdown」按钮；在鸿蒙 `MainTabsPage.ets` 增加周报 KPI 卡片与屏柜 SLA 跳转。
+3. **P413 · 桌面端与鸿蒙端联动（源码已实现；Windows CI #5 已通过；历史鸿蒙源码冻结，不属于 Windows 验收）**：在 PySide6 Tab 6/Tab 10 增加「一键切换调度器模式（`day_ops`/`night_watch`/`maintenance_quiet`/`all_paused`）」与「导出周报/月报 Markdown」按钮；在鸿蒙 `MainTabsPage.ets` 增加周报 KPI 卡片与屏柜 SLA 跳转。
 4. **P414 · `mcp_http_server.py` 模块化路由拆分重构（源码已实现，Windows CI #6 已通过）**：已按功能域拆分为 `routes/` 子包（ledger、telemetry、federation、reporting、system、operations）；HTTP 安全入口与 MCP 传输仍由主模块管理。新增 200 端点唯一映射和权限/404 测试。
 5. **P415 · 红外相机驱动适配（源码与模拟设备测试已实现，Windows CI #7 已通过，待实体设备验收）**：海康 ISAPI Digest 抓图/可选测温、大华 CGI Digest 抓图、两种厂商 RTSP 路径及有限重试。见 `docs/CAMERA_INTEGRATION.md`。
 
-6. **P416 · 真实相机图形化接入（源码已实现，待 Windows CI）**：Tab 4 增加本机认证、台账选择、驱动参数、确认与后台抓图，结果字段按白名单呈现；持久化数据库旁保存 JPEG 并与发行清单隔离，拒绝无效温度写入。新增工作台专项测试和桌面 Digest 模拟联调门禁。
+6. **P416 · 真实相机图形化接入（Windows CI #8 已通过）**：Tab 4 增加本机认证、台账选择、驱动参数、确认与后台抓图，结果字段按白名单呈现；持久化数据库旁保存 JPEG 并与发行清单隔离，拒绝无效温度写入。新增工作台专项测试和桌面 Digest 模拟联调门禁。
+
+7. **P417 · Windows v5.8.0 发行候选（待 Windows CI）**：统一版本标识、文件属性及接口版本，增加独立 EXE / 绿色 ZIP 的校验和与启动门禁；稳定数据目录、旧库冲突保护、开机自启路径及空生产台账。保留旧签收码，未合并或发布。

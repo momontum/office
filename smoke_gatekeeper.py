@@ -1,6 +1,8 @@
 """P204–P410: Windows 运维工作台 / CI 打包前自动化冒烟测试门禁（154 项 v5.7.0 200端点整百里程碑全量校验）"""
 from __future__ import annotations
 
+from app_version import APP_VERSION
+
 import json
 import sys
 import threading
@@ -987,7 +989,7 @@ def run_smoke_gate(base_url: str) -> Dict[str, Any]:
         pf = json.loads(r_pf) if c_pf == 200 else {}
         ov = json.loads(r_ov) if c_ov == 200 else {}
         ok = (
-            c_no == 401 and c_cfg == 200 and json.loads(r_cfg).get("config", {}).get("server_version") == "5.7.0"
+            c_no == 401 and c_cfg == 200 and json.loads(r_cfg).get("config", {}).get("server_version") == APP_VERSION
             and c_pf == 200 and pf.get("upgrade_ready") is True
             and c_ov == 200 and ov.get("endpoints_total") == 200 and ov.get("mcp_tools_count") == 38
         )

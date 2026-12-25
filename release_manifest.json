@@ -1,8 +1,8 @@
 {
-  "release": "v5.7.0",
-  "generated_at": "2026-12-25T01:41:07Z",
-  "file_count": 180,
-  "total_bytes": 1694406,
+  "release": "v5.8.0",
+  "generated_at": "2026-12-25T01:49:28Z",
+  "file_count": 185,
+  "total_bytes": 1829603,
   "files": [
     {
       "path": ".gitattributes",
@@ -16,18 +16,18 @@
     },
     {
       "path": "AGENTS.md",
-      "size_bytes": 6769,
-      "sha256": "1d823879a814832054be0aa6d70e0004c0834a0184606df5d2522b67df1dd6a5"
+      "size_bytes": 6894,
+      "sha256": "8d7591fb4b68ec778e4a028811beddb8cb9688523f3aa87e775930d394ed7d95"
     },
     {
       "path": "CHANGELOG.md",
-      "size_bytes": 39779,
-      "sha256": "40400afb2253e39b113108af7bed5b180856cd5de1299a4a416252e51962d722"
+      "size_bytes": 40278,
+      "sha256": "cdfe70ddd4e9f511b31a6512a52cda4cf826842fb6a9a06f3dcab9bac6b85107"
     },
     {
       "path": "README.md",
-      "size_bytes": 6013,
-      "sha256": "b6ca4ba159cbd3a4da7b8edb690d3c5846c4a2895b1a989487657ab0a82a4b06"
+      "size_bytes": 6586,
+      "sha256": "719af87d0c97382a7a96a03858db6e6b869876bd649e958f7bce57c210445013"
     },
     {
       "path": "admin_auth.py",
@@ -48,6 +48,11 @@
       "path": "alertmanager_rules_v4.py",
       "size_bytes": 3522,
       "sha256": "200542702994a69831b0a2f42d52732264207993203b5679e5feb15522e40d29"
+    },
+    {
+      "path": "app_version.py",
+      "size_bytes": 162,
+      "sha256": "c0a32f7be33415c495a50f8b51241a4d1564038468af441cd1710350c2b86dfd"
     },
     {
       "path": "backup_scheduler.py",
@@ -166,8 +171,8 @@
     },
     {
       "path": "governance_catalog.py",
-      "size_bytes": 41437,
-      "sha256": "14d1d37108f498560c7c8acf349324b5475bede60cda84edff144074ec4d38b2"
+      "size_bytes": 41473,
+      "sha256": "3e088b57ace36c500bf7a3adb4e3d46f2bdab5ca48a0780a24566ba9e271a945"
     },
     {
       "path": "grafana_dashboard_v4.py",
@@ -241,8 +246,8 @@
     },
     {
       "path": "milestone_signoff.py",
-      "size_bytes": 5949,
-      "sha256": "8ad9bc2d471b602ba7d053070d3d0305c262a959f6f1e3f8cbfeba8df9fcbfc3"
+      "size_bytes": 6018,
+      "sha256": "742e300202a80aa37f59d0786964f072b317a88cdcdbffe345622eaed09062e3"
     },
     {
       "path": "multi_node_aggregator.py",
@@ -291,8 +296,8 @@
     },
     {
       "path": "perf_baseline_report.json",
-      "size_bytes": 1375,
-      "sha256": "cc559955a200e81ba63b9fb599a8ee8b0624fa1bd31f78603b7ceb1fc023a834"
+      "size_bytes": 1376,
+      "sha256": "c1664ce37c806231eb97b593c9fdb605015401e7007f88814bd9ca32feb97b3e"
     },
     {
       "path": "periodic_ops_report.py",
@@ -301,8 +306,8 @@
     },
     {
       "path": "pyproject.toml",
-      "size_bytes": 586,
-      "sha256": "7af659f926495c4b726b038767e075277e99b5704e15d4e45eae95d383dc91af"
+      "size_bytes": 498,
+      "sha256": "a132ad79a47b7426cde93d8256527d2a575e649c452d8fb79b974e59b2f5ef62"
     },
     {
       "path": "qa_batch_apply_service.py",
@@ -366,8 +371,8 @@
     },
     {
       "path": "smoke_gatekeeper.py",
-      "size_bytes": 134551,
-      "sha256": "3daf67d51389340befdea40d2dc496d48898e4fb49eb2f43dcd79ae57c4a12c0"
+      "size_bytes": 134592,
+      "sha256": "c28fffb451554f46bd6a75c1b741990b46feec4246c34cfe9f36e63143857012"
     },
     {
       "path": "support_bundle.py",
@@ -411,18 +416,18 @@
     },
     {
       "path": "upgrade_preflight.py",
-      "size_bytes": 5177,
-      "sha256": "83102e7042f4665da79cd63f8ebcaebac5cc84bf41318bdee2e1d85e9e0954e6"
+      "size_bytes": 5221,
+      "sha256": "a427650239cf94d8bfa6dc20e5f553fde412d79a12098f4ad8ae4ae93710807a"
     },
     {
       "path": "web_dashboard.py",
-      "size_bytes": 32575,
-      "sha256": "731eb8b250f2b8cefb69a71cffa944a709e15b81a01f48bb91f4b16224dc2b17"
+      "size_bytes": 32616,
+      "sha256": "f2c52b01082b1d8b7573d13ef0caafb07918db037bd604b23146173b37c30378"
     },
     {
       "path": ".github/workflows/build-windows-exe.yml",
-      "size_bytes": 3355,
-      "sha256": "a9bedde6109771a2aa7db2e121f16d4e577e7668c8d488ec93a5a736b090dd5f"
+      "size_bytes": 5315,
+      "sha256": "5d05b085024bb14766f1e9f736bb27be84ea479a031100d3b8fc74c7767dea11"
     },
     {
       "path": "desktop/__init__.py",
@@ -431,13 +436,13 @@
     },
     {
       "path": "desktop/app_config.py",
-      "size_bytes": 2740,
-      "sha256": "f4fe666eee8e10c9beb4c0eacadb1c01ada37640d309b48156441f23f0ec418a"
+      "size_bytes": 5178,
+      "sha256": "2e6ccffbb0c6ef4dc9f7e36eb83aa8379aad22c299ce46a94acb8ee9d6c1fad0"
     },
     {
       "path": "desktop/main_app.py",
-      "size_bytes": 14463,
-      "sha256": "2f21a194e067f4c62a4b3756b8a78a1a40b588b193ea9ca1fb9654bdf7a980a9"
+      "size_bytes": 15702,
+      "sha256": "2fda68792fd08153c262f9e1bb23b7d829dcd13f21932cd815fbce62aab499aa"
     },
     {
       "path": "desktop/ops_dashboard_widgets.py",
@@ -446,8 +451,8 @@
     },
     {
       "path": "desktop/win_autostart.py",
-      "size_bytes": 4208,
-      "sha256": "5d914e0f12a483a1baad67c9bde0ff0beb133f2e94277d049328d38c89bacf4b"
+      "size_bytes": 4674,
+      "sha256": "234e540aac6ca5c577983b5ad5d22156dcdf28aab6a37609a9300cd305f1c04d"
     },
     {
       "path": "docs/CAMERA_INTEGRATION.md",
@@ -456,8 +461,8 @@
     },
     {
       "path": "docs/CODEX_MASTER_HANDOVER.md",
-      "size_bytes": 87438,
-      "sha256": "86dd8018bdac3c2f0239dd521c2df3dcf19864ac2e08b7de9ae00c95b665bcd0"
+      "size_bytes": 87948,
+      "sha256": "14993a677af7d45983daa9f02612f41c00837a77f50efdbdc242830d7da3eaeb"
     },
     {
       "path": "docs/FINAL_SIGNOFF_P201_P248.md",
@@ -482,7 +487,7 @@
     {
       "path": "docs/PERFORMANCE_BASELINE.md",
       "size_bytes": 907,
-      "sha256": "56227c515d8049f74abc90cc7998a2c99f5585f153a5cae887486e3cddc6c09d"
+      "sha256": "e8286b8ca903ec074461f4e521f1393fe9674e8dc74a3196da09732443001941"
     },
     {
       "path": "docs/V5_0_0_RELEASE_OVERVIEW.md",
@@ -496,13 +501,18 @@
     },
     {
       "path": "docs/WINDOWS_OPS_MANUAL.md",
-      "size_bytes": 3511,
-      "sha256": "69a56a38cbd8e710387769ba562116ad5ae2e7c8599d28c18640528ddb2099e1"
+      "size_bytes": 4633,
+      "sha256": "b816f532cb64fb9587e0462e900ab3ce6d882f6794db5f64ab583506dbbf72da"
     },
     {
       "path": "docs/openapi_v5_7_0.json",
       "size_bytes": 111177,
       "sha256": "13acc7622bf32d2336bd0a9833cea0ad1cea2ef572cd9ce586c2625abf31fc03"
+    },
+    {
+      "path": "docs/openapi_v5_8_0.json",
+      "size_bytes": 111178,
+      "sha256": "90bb690f1347e9292fca270ad51f0e23efefd807d43bdf8333d33fbe8f496cf4"
     },
     {
       "path": "harmonyos/entry/src/main/ets/network/OpsAlertStreamClient.ets",
@@ -551,13 +561,18 @@
     },
     {
       "path": "packaging/momontum_office.spec",
-      "size_bytes": 3421,
-      "sha256": "ef568e46004bf2aba46637c075f58d0a985b8953d569dfee27360058f9239719"
+      "size_bytes": 3510,
+      "sha256": "7e5d05a8ec2fc0060fdd46eacf2cf46bab81f17c8b659014f914aa343e90afa0"
     },
     {
       "path": "packaging/momontum_office_setup.iss",
-      "size_bytes": 1873,
-      "sha256": "a77467a5c676212ec74761f7357fdff33b4cfbbbe58561af738bd692b4228ab5"
+      "size_bytes": 1905,
+      "sha256": "c3182703020a0a1d0184ede318b46368d5cb261a1b114d19eae4dfd081f51b83"
+    },
+    {
+      "path": "packaging/windows_version_info.txt",
+      "size_bytes": 707,
+      "sha256": "89d35594a3501fea924f57eda45fbae20c820a588abcdbc1899f593f929f8433"
     },
     {
       "path": "routes/__init__.py",
@@ -566,8 +581,8 @@
     },
     {
       "path": "routes/common.py",
-      "size_bytes": 1568,
-      "sha256": "0a9ae1589c0dcd6caa81b39d65beb064097bd7aab43d475121b675c0701915b5"
+      "size_bytes": 1597,
+      "sha256": "38def813b182e1f5f940e96ce038a961d01697151050ec7e6a63386d5c1df6cc"
     },
     {
       "path": "routes/federation.py",
@@ -605,14 +620,19 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     {
+      "path": "scripts/build_portable_windows.py",
+      "size_bytes": 4459,
+      "sha256": "bb04ce3be873efd839848de577418e9694348317e2137ee8c7369fe3607991ab"
+    },
+    {
       "path": "scripts/generate_perf_baseline.py",
-      "size_bytes": 7129,
-      "sha256": "94b2d346e84a25c4b15fa9af24ce6be004f0eb68b4f0901e45c6415610a065c0"
+      "size_bytes": 7178,
+      "sha256": "8c7bcddbf81a74010ad63ab2ff1ad951ff27e12fc18d3bb1b9bee0a62b2d340c"
     },
     {
       "path": "scripts/generate_release_manifest.py",
-      "size_bytes": 3351,
-      "sha256": "8c8777d13f27b39702b34da5682d40fa3ef403b6ad7574ca0093fdb56841e492"
+      "size_bytes": 3533,
+      "sha256": "c100690f2b498c15321b52d36c4164f769e37912bdc18b011b47901414af6cbf"
     },
     {
       "path": "scripts/manage_windows_service.ps1",
@@ -626,8 +646,8 @@
     },
     {
       "path": "scripts/verify_desktop_startup.py",
-      "size_bytes": 8476,
-      "sha256": "f3680c5a01ef155d0d14ee5ffceffafd32d747f897cd7c9758292dd50abe54fc"
+      "size_bytes": 8703,
+      "sha256": "2078f117c677ad684722435ddf1aab76eec1a8ccffde492eb0750aeaae5fc59f"
     },
     {
       "path": "scripts/verify_harmony_p413.mjs",
@@ -636,8 +656,8 @@
     },
     {
       "path": "scripts/verify_headless_launch.py",
-      "size_bytes": 3319,
-      "sha256": "54fc7705340e8db7a04013e481e59c83b85428daf77973af9001f49ec258a09b"
+      "size_bytes": 3822,
+      "sha256": "2caf006e92bdcb41eca28861b89b729bdb28811ef5c57c0fdfe3cc04cf4b20dc"
     },
     {
       "path": "scripts/verify_web_dashboard.mjs",
@@ -646,8 +666,8 @@
     },
     {
       "path": "scripts/verify_windows_exe.ps1",
-      "size_bytes": 4963,
-      "sha256": "ee30be2c126a607127c617a2fbcffbeb6eba2d1a301f55118c227759ce7470ac"
+      "size_bytes": 6724,
+      "sha256": "981d53a9d33eaf5c3fbdfed23dab08b3dd1f9fdbca470b315b3638d9569e9e4f"
     },
     {
       "path": "tests/__init__.py",
@@ -701,8 +721,8 @@
     },
     {
       "path": "tests/test_p231_p235_tray_autostart_offline_ci.py",
-      "size_bytes": 3187,
-      "sha256": "0242a5645ddd33cb42fa815d4a799f4e2e15cd413d5833259e24a9e7a35b1a42"
+      "size_bytes": 3227,
+      "sha256": "8ae02e19278abc855d1b5e0103b3afb695d0b31e90c8a6636ec053790852f176"
     },
     {
       "path": "tests/test_p236_p240_ga_migration_mcp_resilience.py",
@@ -903,6 +923,11 @@
       "path": "tests/test_p416_capture_workbench.py",
       "size_bytes": 6068,
       "sha256": "f8af54c697289f88e04ea1c0992cffbe75b061801d933872d91ebb1ae3d6ac77"
+    },
+    {
+      "path": "tests/test_p417_windows_release.py",
+      "size_bytes": 6703,
+      "sha256": "fd32189d516d56ebb0b1260b012ee4b437185c0e10bbcc92fe04a705bd67c8a3"
     }
   ]
 }

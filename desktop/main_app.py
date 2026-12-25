@@ -9,8 +9,9 @@ import threading
 import webbrowser
 from typing import Optional
 
+from app_version import APP_VERSION
 from admin_auth import AdminAuthManager
-from desktop.app_config import ConfigStore, WorkbenchConfig
+from desktop.app_config import ConfigStore, WorkbenchConfig, resolve_config_location, resolve_database_location
 from desktop.win_autostart import AutoStartManager
 from mcp_http_server import OpsGovernanceHttpServer, OpsRepository
 from security_headers import SecurityPolicy
@@ -47,6 +48,7 @@ def launch_desktop_gui(
     *,
     auth: AdminAuthManager,
     start_minimized: bool = False,
+    active_db_path: Optional[str] = None,
 ) -> int:
     from PySide6.QtGui import QAction
     from PySide6.QtWidgets import (
@@ -131,7 +133,7 @@ def launch_desktop_gui(
                 event.accept()
 
     window = OpsMainWindow()
-    window.setWindowTitle("momontum/office 运维辅助工作台 (v5.7.0)")
+    window.setWindowTitle(f"momontum/office 运维辅助工作台 (v{APP_VERSION})")
     window.resize(1140, 740)
 
     root = QWidget()
@@ -160,7 +162,8 @@ def launch_desktop_gui(
 
     def _toggle_autostart(checked: bool) -> None:
         if checked:
-            autostart.enable(minimized_to_tray=True, host=cfg.host, port=cfg.port)
+            autostart.enable(minimized_to_tray=True, host=cfg.host, port=cfg.port,
+                             config_path=os.path.abspath(cfg_store.config_path), db_path=active_db_path)
         else:
             autostart.disable()
         cfg.autostart_enabled = checked
@@ -307,7 +310,9 @@ def launch_desktop_gui(
 
 def main(argv: Optional[list[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="momontum/office Windows Ops Workbench & MCP Governance Server")
-    parser.add_argument("--config", default="ops_workbench_config.json", help="配置文件路径")
+    parser.add_argument("--version", action="version", version=APP_VERSION)
+    parser.add_argument("--config", default=None, help="配置文件路径（默认自动判定数据目录）")
+    parser.add_argument("--demo", action="store_true", help="仅在明确指定且不存在的 --db 中新建演示数据")
     parser.add_argument("--host", default=None, help="监听地址（覆盖配置，局域网共享设 0.0.0.0）")
     parser.add_argument("--port", type=int, default=None, help="监听端口（覆盖配置）")
     parser.add_argument("--db", default=None, help="SQLite 数据库文件路径（覆盖配置）")
@@ -318,11 +323,22 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--tls-key", default=None, help="局域网 HTTPS 服务端私钥 PEM 路径")
     args = parser.parse_args(argv)
 
-    cfg_store = ConfigStore(args.config)
-    cfg = cfg_store.load()
+    try:
+        config_path, data_root = resolve_config_location(
+            frozen=bool(getattr(sys, "frozen", False)), executable=sys.executable, cwd=os.getcwd(),
+            local_appdata=os.environ.get("LOCALAPPDATA"), explicit_config=args.config, explicit_db=args.db,
+        )
+        cfg_store = ConfigStore(str(config_path))
+        cfg = cfg_store.load()
+        db_path = resolve_database_location(cfg, data_root, os.getcwd(), args.db)
+        if args.demo and (not args.db or db_path == ":memory:" or os.path.exists(db_path) or args.init_admin):
+            parser.error("--demo 只能与不存在的独立 --db 文件一起使用，不得污染已有数据库")
+        if db_path != ":memory:":
+            os.makedirs(os.path.dirname(db_path), exist_ok=True)
+    except (ValueError, OSError, TypeError) as exc:
+        parser.error(str(exc))
     host = args.host or cfg.host
     port = args.port if args.port is not None else cfg.port
-    db_path = args.db or cfg.db_path
 
     if args.init_admin:
         from getpass import getpass
@@ -341,7 +357,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         finally:
             repo.close()
 
-    server, repo, _ = start_embedded_server(host=host, port=port, db_path=db_path, seed_demo=True, tls_cert_path=args.tls_cert, tls_key_path=args.tls_key)
+    server, repo, _ = start_embedded_server(host=host, port=port, db_path=db_path, seed_demo=args.demo, tls_cert_path=args.tls_cert, tls_key_path=args.tls_key)
     actual_host, actual_port = server.server_address
     scheme = "https" if server.tls_enabled else "http"
     base_url = f"{scheme}://{actual_host}:{actual_port}"
@@ -351,7 +367,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         if args.headless:
             threading.Event().wait()
             return 0
-        return launch_desktop_gui(base_url, cfg_store, cfg, auth=server.auth, start_minimized=args.start_minimized)
+        return launch_desktop_gui(base_url, cfg_store, cfg, auth=server.auth, start_minimized=args.start_minimized, active_db_path=db_path)
     except KeyboardInterrupt:
         return 0
     finally:

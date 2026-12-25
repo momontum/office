@@ -1,6 +1,6 @@
-# AGENTS.md — Codex Engineering Guide for `momontum/office` (`v5.7.0`, P1–P411)
+# AGENTS.md — Codex Engineering Guide for `momontum/office` (`v5.8.0` Windows candidate, P1–P417)
 
-This repository contains the complete **Windows 10 x64 Desktop Operations & Maintenance Workbench (`momontum/office`)**, its **200-endpoint LAN Governance & Streamable HTTP MCP Core Server**, its **Zero-Install LAN Read-Only Web Dashboard (`/dashboard`)**, and its **HarmonyOS Next ArkTS/ArkUI Companion Apps (`CamLedger Pro` & `NetOps Desk`)**.
+This repository contains the complete **Windows 10 x64 Desktop Operations & Maintenance Workbench (`momontum/office`)**, its **200-endpoint LAN Governance & Streamable HTTP MCP Core Server**, its **Zero-Install LAN Read-Only Web Dashboard (`/dashboard`)**, and historical ArkTS/ArkUI compatibility sources. **Only Windows desktop is an active deliverable; do not develop/build HarmonyOS or block Windows release on mobile validation.**
 
 Before making any edits, read this file and `docs/CODEX_MASTER_HANDOVER.md`.
 
@@ -82,7 +82,7 @@ iscc packaging\momontum_office_setup.iss
 - **Domain Services (74 root Python modules)**: see `docs/CODEX_MASTER_HANDOVER.md` Section 3
 - **Windows 10 x64 PySide6 Desktop App (10 tabs)**: `desktop/main_app.py`, `desktop/ops_dashboard_widgets.py`, `desktop/app_config.py`, `desktop/win_autostart.py`
 - **Zero-Install Web Dashboard (`/dashboard`)**: `web_dashboard.py`
-- **HarmonyOS Next Apps (`CamLedger Pro` / `NetOps Desk`, 6 pages)**: `harmonyos/entry/src/main/ets/`
+- **Historical HarmonyOS compatibility source (retained, not an active deliverable)**: `harmonyos/entry/src/main/ets/`
 - **Automated Verification & Release Tooling**: `smoke_gatekeeper.py`, `scripts/run_all_tests_offline.py`, `scripts/verify_headless_launch.py`, `scripts/verify_windows_exe.ps1`, `scripts/generate_perf_baseline.py`, `scripts/generate_release_manifest.py`
 - **Tests (including 40 milestone suites)**: `tests/test_p206_p210_*.py` through `tests/test_p406_p410_*.py`
 - **Packaging & CI**: `packaging/momontum_office.spec`, `packaging/momontum_office_setup.iss`, `scripts/manage_windows_service.ps1`, `.github/workflows/build-windows-exe.yml`

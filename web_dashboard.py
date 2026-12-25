@@ -8,7 +8,9 @@ DASHBOARD_CSP = (
 )
 
 
-def render_readonly_dashboard_html(version: str = "5.7.0") -> str:
+from app_version import APP_VERSION
+
+def render_readonly_dashboard_html(version: str = APP_VERSION) -> str:
     return f"""<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
