@@ -15,6 +15,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QComboBox, QDialog, QFileDialog, QLayout, QMainWindow, QMessageBox, QPushButton, QScrollArea, QTabWidget, QTableWidget, QWidget
 from desktop.app_config import ConfigStore, WorkbenchConfig
 from desktop.ir_history_view import CameraIrHistoryDialog
+from desktop.camera_timeline_view import CameraTimelineDialog
 from desktop.ledger_spreadsheet import XLSX_FILTER
 from desktop.main_app import launch_desktop_gui, start_embedded_server
 from desktop.ops_dashboard_widgets import CameraCaptureDialog, CameraLedgerWidget, OpsWorkbenchController
@@ -189,6 +190,35 @@ def main() -> None:
 
                 with patch.object(CameraIrHistoryDialog, "exec", inspect_history):
                     ledger.history_button.click()
+                assert ledger.timeline_button.isEnabled()
+                timeline_path = Path(tmp) / "timeline.csv"
+                def inspect_timeline(dlg):
+                    dlg.show()
+                    def wait_result():
+                        for _ in range(100):
+                            if dlg.refresh.isEnabled():
+                                return
+                            QTest.qWait(20)
+                        raise AssertionError("timeline query timed out")
+                    wait_result()
+                    dlg.kind.setCurrentIndex(dlg.kind.findData("ir_sample"))
+                    wait_result()
+                    assert dlg.table.rowCount() == 2, dlg.notice.text()
+                    dlg.table.selectRow(0)
+                    assert '"max_temp_c"' in dlg.detail.toPlainText()
+                    with patch.object(QFileDialog, "getSaveFileName", return_value=(str(timeline_path), "CSV (*.csv)")):
+                        dlg.export_button.click()
+                    with timeline_path.open(encoding="utf-8-sig", newline="") as csv_file:
+                        rows = list(csv.DictReader(csv_file))
+                    assert len(rows) == 2 and all(row["类型"] == "红外采样" for row in rows)
+                    assert any(row["事件时间"] == "'=1+1" for row in rows)
+                    dlg.kind.setCurrentIndex(dlg.kind.findData("maintenance_window"))
+                    wait_result()
+                    assert dlg.table.rowCount() == 0 and not dlg.export_button.isEnabled()
+                    dlg.close()
+                    return QDialog.Rejected
+                with patch.object(CameraTimelineDialog, "exec", inspect_timeline):
+                    ledger.timeline_button.click()
                 dialog = CameraCaptureDialog(
                     OpsWorkbenchController(f"http://127.0.0.1:{server.server_port}"), [], window)
                 # No device selected, no HTTP request; ensure fields are in scrollable content.

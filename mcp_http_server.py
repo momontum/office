@@ -630,9 +630,9 @@ class OpsRepository:
         with self._lock:
             return evaluate_alert_escalations(self._conn, now_epoch=now_epoch, dry_run=dry_run, actor=actor, alert_hub=alert_hub)
 
-    def get_camera_timeline(self, camera_id: int, *, limit: int = 50) -> Optional[Dict[str, Any]]:
+    def get_camera_timeline(self, camera_id: int, *, limit: int = 50, event_type: Optional[str] = None) -> Optional[Dict[str, Any]]:
         with self._lock:
-            return build_camera_lifecycle_timeline(self._conn, camera_id, limit=limit)
+            return build_camera_lifecycle_timeline(self._conn, camera_id, limit=limit, event_type=event_type)
 
     def list_oncall_shifts(self, *, at_hour: Optional[int] = None) -> Dict[str, Any]:
         with self._lock:

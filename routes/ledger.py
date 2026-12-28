@@ -9,6 +9,7 @@ from ledger_field_rules import upsert_field_rule
 from ledger_field_rules import validate_ledger_against_rules
 from ledger_import_service import generate_csv_template
 from ledger_history_service import BatchConflict
+from camera_lifecycle_timeline import TIMELINE_EVENT_TYPES
 from ledger_qa_remediation import build_quality_remediation_plan
 from ledger_qa_remediation import export_remediation_plan_csv
 from qa_batch_apply_service import apply_orphan_remediation_drafts
@@ -159,9 +160,19 @@ def handle_get(self, rid, path, qs, actor) -> bool:
 
     m_tl = _RE_CAMERA_TIMELINE.match(path)
     if m_tl:
-        cid = int(m_tl.group(1))
-        limit = int(qs.get("limit", ["50"])[0])
-        tl = self.server.repo.get_camera_timeline(cid, limit=limit)
+        try:
+            raw_id, raw_limit = m_tl.group(1), qs.get("limit", ["50"])[0]
+            event_type = qs.get("event_type", [None])[0]
+            if (len(raw_id) > 19 or len(raw_limit) > 3 or not raw_limit.isascii() or not raw_limit.isdecimal()
+                    or not 1 <= int(raw_id) <= 2**63 - 1 or not 1 <= int(raw_limit) <= 200
+                    or (event_type is not None and event_type not in TIMELINE_EVENT_TYPES)
+                    or any(len(qs.get(key, [])) > 1 for key in ("limit", "event_type"))):
+                raise ValueError("INVALID_TIMELINE_QUERY")
+            cid, limit = int(raw_id), int(raw_limit)
+        except ValueError:
+            self._send_json(400, {"ok": False, "code": "INVALID_TIMELINE_QUERY", "request_id": rid}, rid)
+            return True
+        tl = self.server.repo.get_camera_timeline(cid, limit=limit, event_type=event_type)
         if not tl:
             self._send_json(404, {"ok": False, "code": "CAMERA_NOT_FOUND", "request_id": rid}, rid)
             return True

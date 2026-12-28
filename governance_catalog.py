@@ -373,6 +373,14 @@ def export_openapi_spec(version: str = APP_VERSION) -> Dict[str, Any]:
             op["responses"]["201"] = {"description": "Legacy camera created"}
             op["responses"]["409"] = {"description": "Stale preview or unsafe batch undo"}
             op["responses"]["422"] = {"description": "Invalid batch or camera fields"}
+        if ep.id == "CAM-23":
+            op["parameters"] = [
+                {"name": "id", "in": "path", "required": True, "schema": {"type": "integer", "minimum": 1}},
+                {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 200, "default": 50}},
+                {"name": "event_type", "in": "query", "schema": {"type": "string", "enum": ["ir_sample", "alert_ticket", "sla_escalation", "ledger_revision", "maintenance_window"]}},
+            ]
+            op["responses"]["400"] = {"description": "Invalid timeline query"}
+            op["responses"]["404"] = {"description": "Camera not found"}
         if ep.auth.startswith("bearer_"):
             op["security"] = [{"BearerAuth": []}]
         paths.setdefault(ep.path, {})[method_lower] = op

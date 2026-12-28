@@ -1303,9 +1303,45 @@ class OpsWorkbenchController:
             "file_count": int(hdrs.get("x-bundle-files", "0") or 0),
         }
 
-    def get_camera_lifecycle_timeline(self, camera_id: int, *, limit: int = 50) -> Dict[str, Any]:
-        code, data = self._call_json(f"/api/v1/cameras/{int(camera_id)}/timeline?limit={int(limit)}")
+    def get_camera_lifecycle_timeline(self, camera_id: int, *, limit: int = 50, event_type: Optional[str] = None) -> Dict[str, Any]:
+        params = {"limit": int(limit)}
+        if event_type is not None:
+            params["event_type"] = event_type
+        code, data = self._call_json(f"/api/v1/cameras/{int(camera_id)}/timeline?" + urllib.parse.urlencode(params))
         data["http_status"] = code
+        return data
+
+    def fetch_camera_timeline(self, camera_id: int, limit: int, event_type: Optional[str] = None) -> Dict[str, Any]:
+        from camera_lifecycle_timeline import TIMELINE_EVENT_TYPES
+        if (type(camera_id) is not int or not 1 <= camera_id <= 2**63 - 1
+                or type(limit) is not int or not 1 <= limit <= 200
+                or (event_type is not None and event_type not in TIMELINE_EVENT_TYPES)):
+            raise ValueError("生命周期查询参数无效。")
+        data = self.get_camera_lifecycle_timeline(camera_id, limit=limit, event_type=event_type)
+        if data["http_status"] == 404:
+            raise LookupError("点位已不存在，请刷新台账。")
+        if data["http_status"] != 200:
+            raise RuntimeError(f"读取生命周期失败（HTTP {data['http_status']}）。")
+        camera, events = data.get("camera"), data.get("timeline")
+        counts = data.get("counts")
+        if (data.get("ok") is not True or not isinstance(camera, dict) or camera.get("id") != camera_id
+                or any(not isinstance(camera.get(key), str) for key in ("cabinet", "channel_no", "camera_name"))
+                or not isinstance(events, list) or len(events) > limit or not isinstance(counts, dict)
+                or counts.get("timeline_events") != len(events)):
+            raise ValueError("生命周期响应格式无效。")
+        for event in events:
+            if (not isinstance(event, dict) or event.get("event_type") not in TIMELINE_EVENT_TYPES
+                    or (event_type is not None and event.get("event_type") != event_type)
+                    or any(not isinstance(event.get(key), str) for key in ("ts", "severity", "summary"))
+                    or type(event.get("ref_id")) is not int or event["ref_id"] < 1
+                    or not isinstance(event.get("detail"), dict)):
+                raise ValueError("生命周期事件格式无效。")
+            kind, detail = event["event_type"], event["detail"]
+            if (kind == "ir_sample" and (detail.get("cabinet") != camera["cabinet"] or detail.get("camera_name") != camera["camera_name"])
+                    or kind in ("alert_ticket", "sla_escalation") and (detail.get("cabinet") != camera["cabinet"] or detail.get("camera_name") not in ("", camera["camera_name"]))
+                    or kind == "maintenance_window" and detail.get("cabinet") != camera["cabinet"]
+                    or kind == "ledger_revision" and detail.get("camera_id") != camera_id):
+                raise ValueError("生命周期包含不匹配的事件。")
         return data
 
     # ---------- v5.1.0 值班排班路由与固件/配置基线巡检 ----------
@@ -1601,6 +1637,7 @@ class OpsWorkbenchController:
 try:
     from PySide6.QtCore import Qt, QTimer
     from desktop.ir_history_view import CameraIrHistoryDialog
+    from desktop.camera_timeline_view import CameraTimelineDialog
     from desktop.ui_layout import FlowLayout, prepare_table, place_window, scroll_page
     from PySide6.QtGui import QColor
     from PySide6.QtWidgets import (
@@ -1965,6 +2002,9 @@ try:
             self.history_button = QPushButton("测温历史")
             self.history_button.setEnabled(False)
             self.history_button.clicked.connect(self._open_ir_history)
+            self.timeline_button = QPushButton("生命周期")
+            self.timeline_button.setEnabled(False)
+            self.timeline_button.clicked.connect(self._open_timeline)
 
             btn_query.clicked.connect(self.refresh_table)
             self.keyword_input.returnPressed.connect(self.refresh_table)
@@ -1976,7 +2016,7 @@ try:
             btn_tpl.clicked.connect(self._export_template)
             btn_imp.clicked.connect(self._import_ledger)
 
-            for w in (self.cabinet_input, self.keyword_input, self.status_combo, btn_query, btn_add, btn_del, self.batch_edit_button, self.batch_undo_button, btn_tpl, btn_imp, self.history_button):
+            for w in (self.cabinet_input, self.keyword_input, self.status_combo, btn_query, btn_add, btn_del, self.batch_edit_button, self.batch_undo_button, btn_tpl, btn_imp, self.history_button, self.timeline_button):
                 bar.addWidget(w)
             layout.addLayout(bar)
 
@@ -1984,9 +2024,7 @@ try:
             self.table.setHorizontalHeaderLabels(["ID", "汇集屏柜", "通道号", "摄像头名称", "IP地址", "在线状态", "备注"])
             self.table.setSelectionBehavior(QTableWidget.SelectRows)
             self.table.setSelectionMode(QTableWidget.ExtendedSelection)
-            self.table.itemSelectionChanged.connect(
-                lambda: self.history_button.setEnabled(len(self.table.selectionModel().selectedRows()) == 1)
-            )
+            self.table.itemSelectionChanged.connect(self._sync_history_buttons)
             self.table.setEditTriggers(QTableWidget.NoEditTriggers)
             prepare_table(self.table)
             layout.addWidget(self.table)
@@ -2096,6 +2134,20 @@ try:
         def _selected_camera_ids(self) -> List[int]:
             return sorted(int(self.table.item(index.row(), 0).text())
                           for index in self.table.selectionModel().selectedRows(0))
+
+        def _sync_history_buttons(self) -> None:
+            enabled = len(self.table.selectionModel().selectedRows()) == 1
+            self.history_button.setEnabled(enabled)
+            self.timeline_button.setEnabled(enabled)
+
+        def _open_timeline(self) -> None:
+            ids = self._selected_camera_ids()
+            if len(ids) == 1:
+                dialog = CameraTimelineDialog(self.controller.fetch_camera_timeline, ids[0], self)
+                try:
+                    dialog.exec()
+                finally:
+                    dialog.deleteLater()
 
         def _open_ir_history(self) -> None:
             ids = self._selected_camera_ids()

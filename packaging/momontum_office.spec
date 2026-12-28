@@ -103,6 +103,7 @@ a = Analysis(
         'desktop.ui_layout',
         'desktop.ledger_spreadsheet',
         'desktop.ir_history_view',
+        'desktop.camera_timeline_view',
         'defusedxml.ElementTree',
     ],
     hookspath=[],

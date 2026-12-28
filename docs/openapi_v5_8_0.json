@@ -3486,8 +3486,49 @@
           },
           "403": {
             "description": "Forbidden (LAN IP or Origin guard blocked)"
+          },
+          "400": {
+            "description": "Invalid timeline query"
+          },
+          "404": {
+            "description": "Camera not found"
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            }
+          },
+          {
+            "name": "event_type",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ir_sample",
+                "alert_ticket",
+                "sla_escalation",
+                "ledger_revision",
+                "maintenance_window"
+              ]
+            }
+          }
+        ]
       }
     },
     "/api/v1/oncall/shifts": {

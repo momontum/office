@@ -7,13 +7,19 @@ import time
 from typing import Any, Dict, List, Optional
 
 
+TIMELINE_EVENT_TYPES = ("ir_sample", "alert_ticket", "sla_escalation", "ledger_revision", "maintenance_window")
+
+
 def build_camera_lifecycle_timeline(
     conn: sqlite3.Connection,
     camera_id: int,
     *,
     limit: int = 50,
+    event_type: Optional[str] = None,
 ) -> Optional[Dict[str, Any]]:
     """按 camera_id 聚合点位档案、红外测温样本、告警工单、SLA升级记录与台账修订快照。"""
+    if event_type is not None and event_type not in TIMELINE_EVENT_TYPES:
+        raise ValueError("INVALID_TIMELINE_EVENT_TYPE")
     cam_row = conn.execute(
         "SELECT id, cabinet, channel_no, camera_name, ip_address, status, remark, custom_attrs_json, deleted_at "
         "FROM camera_ledger WHERE id = ?",
@@ -39,8 +45,8 @@ def build_camera_lifecycle_timeline(
         dict(r)
         for r in conn.execute(
             "SELECT id, camera_name, cabinet, max_temp_c, threshold_c, sampled_at "
-            "FROM ir_hotspots WHERE camera_name = ? ORDER BY id DESC LIMIT ?",
-            (cname, safe_limit),
+            "FROM ir_hotspots WHERE camera_name = ? AND cabinet = ? ORDER BY id DESC LIMIT ?",
+            (cname, cab, safe_limit),
         ).fetchall()
     ]
     for r in ir_rows:
@@ -54,20 +60,18 @@ def build_camera_lifecycle_timeline(
             "detail": r,
         })
 
-    # 2. 关联 Alertmanager 告警工单（按相机名或同屏柜匹配）
+    # 2. 关联 Alertmanager 告警工单（同屏柜内相机或屏柜级工单）
     ticket_rows = [
         dict(r)
         for r in conn.execute(
             "SELECT id, alertname, severity, cabinet, camera_name, status, summary, created_at, updated_at "
-            "FROM alert_tickets WHERE camera_name = ? OR (camera_name = '' AND cabinet = ?) "
+            "FROM alert_tickets WHERE cabinet = ? AND (camera_name = ? OR camera_name = '') "
             "ORDER BY id DESC LIMIT ?",
-            (cname, cab, safe_limit),
+            (cab, cname, safe_limit),
         ).fetchall()
     ]
-    ticket_ids: List[int] = []
     for t in ticket_rows:
         tid = int(t["id"])
-        ticket_ids.append(tid)
         events.append({
             "event_type": "alert_ticket",
             "ts": str(t.get("created_at") or ""),
@@ -77,27 +81,22 @@ def build_camera_lifecycle_timeline(
             "detail": t,
         })
 
-    # 3. 关联工单的 SLA 升级记录
-    esc_rows: List[Dict[str, Any]] = []
-    if ticket_ids:
-        ph = ",".join("?" for _ in ticket_ids)
-        esc_rows = [
-            dict(r)
-            for r in conn.execute(
-                f"SELECT id, ticket_id, alertname, severity, age_minutes, timeout_minutes, target_channel, escalated_at "
-                f"FROM alert_escalation_logs WHERE ticket_id IN ({ph}) ORDER BY id DESC LIMIT ?",
-                (*ticket_ids, safe_limit),
-            ).fetchall()
-        ]
-        for e in esc_rows:
-            events.append({
-                "event_type": "sla_escalation",
-                "ts": str(e.get("escalated_at") or ""),
-                "severity": "critical",
-                "summary": f"工单 #{e['ticket_id']} 超时 {e['age_minutes']}m 升级至 {e['target_channel']}",
-                "ref_id": int(e["id"]),
-                "detail": e,
-            })
+    # 3. 独立查询所有同作用域工单的 SLA 升级，避免旧工单的新升级被截断。
+    esc_rows = [dict(r) for r in conn.execute(
+        "SELECT e.id,e.ticket_id,e.alertname,e.severity,e.age_minutes,e.timeout_minutes,e.target_channel,e.escalated_at,t.cabinet,t.camera_name "
+        "FROM alert_escalation_logs e JOIN alert_tickets t ON t.id=e.ticket_id "
+        "WHERE t.cabinet=? AND (t.camera_name=? OR t.camera_name='') ORDER BY e.id DESC LIMIT ?",
+        (cab, cname, safe_limit),
+    ).fetchall()]
+    for e in esc_rows:
+        events.append({
+            "event_type": "sla_escalation",
+            "ts": str(e.get("escalated_at") or ""),
+            "severity": "critical",
+            "summary": f"工单 #{e['ticket_id']} 超时 {e['age_minutes']}m 升级至 {e['target_channel']}",
+            "ref_id": int(e["id"]),
+            "detail": e,
+        })
 
     # 4. 台账变更修订历史
     rev_rows = [
@@ -123,9 +122,9 @@ def build_camera_lifecycle_timeline(
         dict(r)
         for r in conn.execute(
             "SELECT id, title, cabinet, status, duration_minutes, created_at "
-            "FROM maintenance_windows WHERE cabinet = ? OR ? LIKE '%' || cabinet || '%' "
+            "FROM maintenance_windows WHERE cabinet = ? "
             "ORDER BY id DESC LIMIT ?",
-            (cab, cab, safe_limit),
+            (cab, safe_limit),
         ).fetchall()
     ]
     for mw in mnt_rows:
@@ -139,7 +138,7 @@ def build_camera_lifecycle_timeline(
         })
 
     events.sort(key=lambda x: (x["ts"], x["ref_id"]), reverse=True)
-    trimmed = events[:safe_limit]
+    trimmed = [event for event in events if event_type is None or event["event_type"] == event_type][:safe_limit]
 
     return {
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
