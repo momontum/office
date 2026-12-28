@@ -15,6 +15,7 @@ ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 if ROOT_DIR not in sys.path:
     sys.path.insert(0, ROOT_DIR)
 
+from app_version import APP_VERSION
 from concurrency_stress import run_mixed_concurrency_benchmark
 from mcp_http_server import OpsRepository
 from tests.accounts import create_test_server, fixture_secret
@@ -110,7 +111,7 @@ def run_perf_baseline(write_artifacts: bool = True, out_root: str = ROOT_DIR) ->
     sla_single_ok = all(v["p95_ms"] < 100.0 for v in endpoints.values())
     sla_conc_ok = concurrency["passed"] and concurrency["error_count"] == 0 and concurrency["p95_ms"] < 250.0
     report = {
-        "version": "5.7.0",
+        "version": APP_VERSION,
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "sla_passed": sla_single_ok and sla_conc_ok,
         "sla_targets": {"single_endpoint_p95_ms": 100.0, "wal_concurrent_p95_ms": 250.0, "error_count": 0},
@@ -122,7 +123,7 @@ def run_perf_baseline(write_artifacts: bool = True, out_root: str = ROOT_DIR) ->
         with open(os.path.join(out_root, "perf_baseline_report.json"), "w", encoding="utf-8", newline="\n") as f:
             json.dump(report, f, ensure_ascii=False, indent=2)
         md_lines = [
-            "# 性能基线与 SLA 验收报告 (v5.7.0)",
+            f"# 性能基线与 SLA 验收报告 (v{APP_VERSION})",
             "",
             f"- 采样时间（UTC）：`{report['generated_at']}`",
             f"- SLA 结论：**{'通过 (PASS)' if report['sla_passed'] else '未达标 (FAIL)'}**",

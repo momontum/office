@@ -8,7 +8,9 @@
 param(
     [string]$ExePath = "dist\MomontumOpsWorkbench.exe",
     [int]$Port = 18765,
-    [int]$TimeoutSec = 25
+    [int]$TimeoutSec = 25,
+    [string]$ExpectedVersion = "",
+    [switch]$Portable
 )
 
 $ErrorActionPreference = "Stop"
@@ -18,17 +20,34 @@ if (-not (Test-Path $ExePath)) {
     exit 1
 }
 
+$ExePath = (Resolve-Path -LiteralPath $ExePath).Path
+if ($ExpectedVersion) {
+    $Info = (Get-Item -LiteralPath $ExePath).VersionInfo
+    if ($Info.ProductVersion -cne $ExpectedVersion -or $Info.FileVersion -cne "$ExpectedVersion.0") {
+        throw "Windows file version mismatch: product=$($Info.ProductVersion), file=$($Info.FileVersion), expected=$ExpectedVersion"
+    }
+}
 $TempDir = Join-Path $env:TEMP ("momontum_exe_verify_" + [Guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $TempDir | Out-Null
 $TempDb = Join-Path $TempDir "verify_ops.sqlite3"
 $BaseUrl = "http://127.0.0.1:$Port"
 
-Write-Host "[P231] Starting $ExePath --headless --host 127.0.0.1 --port $Port --db $TempDb"
-$Proc = Start-Process -FilePath $ExePath `
-    -ArgumentList "--headless", "--host", "127.0.0.1", "--port", "$Port", "--db", ('"' + $TempDb + '"') `
-    -PassThru -WindowStyle Hidden
-
+$Proc = $null
 try {
+    $LaunchArgs = @("--headless", "--host", "127.0.0.1", "--port", "$Port")
+    if ($Portable) {
+        $ExeDir = Split-Path -Parent $ExePath
+        if (-not (Test-Path -LiteralPath (Join-Path $ExeDir "portable.flag"))) {
+            throw "Portable marker missing"
+        }
+        $TempDb = Join-Path $ExeDir "data\ops_ledger.sqlite3"
+        if (Test-Path -LiteralPath $TempDb) { throw "Portable test requires an empty extracted folder" }
+    } else {
+        $TempConfig = Join-Path $TempDir "verify_config.json"
+        $LaunchArgs += @("--db", ('"' + $TempDb + '"'), "--config", ('"' + $TempConfig + '"'))
+    }
+    Write-Host "[P231] Starting $ExePath with isolated test state"
+    $Proc = Start-Process -FilePath $ExePath -ArgumentList $LaunchArgs -WorkingDirectory $TempDir -PassThru -WindowStyle Hidden
     $Ready = $false
     $Deadline = (Get-Date).AddSeconds($TimeoutSec)
     while ((Get-Date) -lt $Deadline) {
@@ -54,6 +73,15 @@ try {
         throw "Timed out waiting for $BaseUrl/api/v1/readyz after ${TimeoutSec}s"
     }
 
+    if (-not (Test-Path -LiteralPath $TempDb)) { throw "Expected database was not created: $TempDb" }
+    if ($Json.checks.camera_records -ne 0) { throw "New production database must not contain demo cameras" }
+    if ($ExpectedVersion) {
+        $VersionReply = Invoke-RestMethod -Uri "$BaseUrl/api/v1/version" -TimeoutSec 5
+        $OpenApi = Invoke-RestMethod -Uri "$BaseUrl/api/v1/governance/openapi.json" -TimeoutSec 5
+        if ($VersionReply.version -cne $ExpectedVersion -or $OpenApi.info.version -cne $ExpectedVersion) {
+            throw "Runtime or OpenAPI version mismatch"
+        }
+    }
     # 校验安全响应头
     $HdrResp = Invoke-WebRequest -Uri "$BaseUrl/api/v1/readyz" -UseBasicParsing -TimeoutSec 5
     foreach ($h in @("X-Content-Type-Options", "X-Frame-Options", "Content-Security-Policy", "X-Request-Id")) {
@@ -79,6 +107,9 @@ try {
     # 校验 Streamable HTTP MCP initialize + DELETE
     $InitBody = '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"clientInfo":{"name":"ps1-verify","version":"2.5"}}}'
     $McpResp = Invoke-WebRequest -Uri "$BaseUrl/mcp" -Method Post -ContentType "application/json" -Body $InitBody -UseBasicParsing -TimeoutSec 5
+    if ($ExpectedVersion -and ($McpResp.Content | ConvertFrom-Json).result.serverInfo.version -cne $ExpectedVersion) {
+        throw "MCP server version mismatch"
+    }
     # PowerShell 7 returns a collection. Sending the collection itself can stringify
     # it as a type name instead of the session ID.
     $Ids = @($McpResp.Headers["Mcp-Session-Id"])

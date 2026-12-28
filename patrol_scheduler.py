@@ -327,7 +327,7 @@ class PatrolScheduler:
 
         if default_driver is not None:
             drv = str(default_driver).strip()
-            if drv not in ("simulated", "hikvision_isapi", "rtsp_ffmpeg"):
+            if drv not in ("simulated", "hikvision_isapi", "dahua_http", "rtsp_ffmpeg"):
                 raise ValueError(f"INVALID_PATROL_DRIVER:{drv}")
             with self._lock:
                 self.default_driver = drv

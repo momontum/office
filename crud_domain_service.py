@@ -252,8 +252,8 @@ def get_camera_ir_history(conn: sqlite3.Connection, camera_id: int, limit: int =
     rows = conn.execute(
         "SELECT id, camera_name, cabinet, max_temp_c, threshold_c, sampled_at, "
         "CASE WHEN max_temp_c >= threshold_c THEN 1 ELSE 0 END AS is_alert "
-        "FROM ir_hotspots WHERE camera_name = ? ORDER BY sampled_at DESC, id DESC LIMIT ?",
-        (cam["camera_name"], safe_limit),
+        "FROM ir_hotspots WHERE camera_name = ? AND cabinet = ? ORDER BY sampled_at DESC, id DESC LIMIT ?",
+        (cam["camera_name"], cam["cabinet"], safe_limit),
     ).fetchall()
     return {
         "camera_id": camera_id,

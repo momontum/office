@@ -9,6 +9,12 @@ import time
 from typing import Any, Dict, List
 
 
+ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+if ROOT_DIR not in sys.path:
+    sys.path.insert(0, ROOT_DIR)
+from app_version import APP_VERSION
+
+
 EXCLUDE_DIRS = {".git", "__pycache__", ".pytest_cache", ".venv", "venv", "build",
                 "dist", "backups", "snapshots"}
 EXCLUDE_FILES = {"SHA256SUMS.txt", "release_manifest.json", "smoke_gate_report.json",
@@ -26,7 +32,7 @@ def _sha256_file(path: str) -> str:
 def generate_release_manifest(
     root_dir: str,
     *,
-    version: str = "2.5.0",
+    version: str = APP_VERSION,
     write_files: bool = True,
 ) -> Dict[str, Any]:
     entries: List[Dict[str, Any]] = []
@@ -84,7 +90,7 @@ def verify_release_manifest(root_dir: str, manifest: Dict[str, Any]) -> Dict[str
 
 if __name__ == "__main__":
     target = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-    m = generate_release_manifest(target, version="5.7.0", write_files=True)
+    m = generate_release_manifest(target, version=APP_VERSION, write_files=True)
     v = verify_release_manifest(target, m)
     print(json.dumps({"release": m["release"], "file_count": m["file_count"], "verified": v["valid"]}, ensure_ascii=False))
     sys.exit(0 if v["valid"] else 1)

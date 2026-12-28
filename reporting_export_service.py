@@ -6,7 +6,7 @@ import io
 import time
 from typing import Any, Dict, List, Optional
 
-from ledger_import_service import build_ordered_headers
+from ledger_import_service import HEADER_TO_FIELD, build_ordered_headers
 
 
 def export_cameras_ledger_csv(cameras: List[Dict[str, Any]]) -> bytes:
@@ -18,7 +18,7 @@ def export_cameras_ledger_csv(cameras: List[Dict[str, Any]]) -> bytes:
         if isinstance(extra, dict):
             for k in extra.keys():
                 clean = str(k).strip()
-                if clean and clean != "备注" and clean not in seen:
+                if clean and clean not in HEADER_TO_FIELD and clean not in seen:
                     custom_cols.append(clean)
                     seen.add(clean)
 
@@ -37,8 +37,11 @@ def export_cameras_ledger_csv(cameras: List[Dict[str, Any]]) -> bytes:
             "在线状态": cam.get("status", "online"),
             "备注": cam.get("remark", ""),
         }
-        for col in custom_cols:
-            row_map[col] = str(extra.get(col, ""))
+        if isinstance(extra, dict):
+            for key, value in extra.items():
+                column = str(key).strip()
+                if column and column not in row_map:
+                    row_map[column] = str(value)
         writer.writerow([row_map.get(h, "") for h in headers])
 
     return ("\ufeff" + buf.getvalue()).encode("utf-8")

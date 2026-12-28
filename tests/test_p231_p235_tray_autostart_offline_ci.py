@@ -6,6 +6,7 @@ import tempfile
 
 import pytest
 
+from app_version import APP_VERSION
 from desktop.app_config import ConfigStore, WorkbenchConfig
 from desktop.win_autostart import AutoStartManager, MemoryRegistryBackend
 from scripts.verify_headless_launch import verify_subprocess_launch
@@ -21,7 +22,7 @@ def test_p231_subprocess_headless_launch_and_ps1_script():
 
     res = verify_subprocess_launch(root, timeout_sec=10.0)
     assert res["passed"] is True
-    assert res["version"] == "5.7.0"
+    assert res["version"] == APP_VERSION
     assert res["sqlite_check"] == "ok"
     assert res["db_created"] is True
 

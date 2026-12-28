@@ -1,6 +1,8 @@
 """P204–P410: Windows 运维工作台 / CI 打包前自动化冒烟测试门禁（154 项 v5.7.0 200端点整百里程碑全量校验）"""
 from __future__ import annotations
 
+from app_version import APP_VERSION
+
 import json
 import sys
 import threading
@@ -307,7 +309,7 @@ def run_smoke_gate(base_url: str) -> Dict[str, Any]:
                 rep = migrated_repo.migration_report
                 ok = (
                     rep["up_to_date"]
-                    and rep["current_version"] == 24
+                    and rep["current_version"] == 26
                     and bool(rep["backup_file"]) and os.path.exists(rep["backup_file"])
                     and len(cams) == 1 and cams[0]["camera_name"] == "旧版红外01"
                     and len(kbs) == 1
@@ -987,7 +989,7 @@ def run_smoke_gate(base_url: str) -> Dict[str, Any]:
         pf = json.loads(r_pf) if c_pf == 200 else {}
         ov = json.loads(r_ov) if c_ov == 200 else {}
         ok = (
-            c_no == 401 and c_cfg == 200 and json.loads(r_cfg).get("config", {}).get("server_version") == "5.7.0"
+            c_no == 401 and c_cfg == 200 and json.loads(r_cfg).get("config", {}).get("server_version") == APP_VERSION
             and c_pf == 200 and pf.get("upgrade_ready") is True
             and c_ov == 200 and ov.get("endpoints_total") == 200 and ov.get("mcp_tools_count") == 38
         )
@@ -1384,7 +1386,7 @@ def run_smoke_gate(base_url: str) -> Dict[str, Any]:
     def check_system_migrations_endpoint():
         c, _, raw = _http_call(f"{base_url}/api/v1/system/migrations")
         d = json.loads(raw) if c == 200 else {}
-        ok = c == 200 and d.get("current_version") == 24 and d.get("up_to_date") is True
+        ok = c == 200 and d.get("current_version") == 26 and d.get("up_to_date") is True
         return ok, f"status={c}, ver={d.get('current_version')}"
 
     def check_mcp_24th_tool_failover_history():
@@ -1483,7 +1485,7 @@ def run_smoke_gate(base_url: str) -> Dict[str, Any]:
         c_rep, _, r_rep = _http_call(f"{base_url}/api/v1/federation/sync/diff/report?format=markdown")
         c_cs, _, r_cs = _http_call(f"{base_url}/api/v1/system/compliance-summary")
         cs = json.loads(r_cs) if c_cs == 200 else {}
-        ok = c_rep == 200 and "# 联邦同步快照差异对比简报" in r_rep.decode("utf-8") and c_cs == 200 and cs.get("schema_version") == 24
+        ok = c_rep == 200 and "# 联邦同步快照差异对比简报" in r_rep.decode("utf-8") and c_cs == 200 and cs.get("schema_version") == 26
         return ok, f"rep={c_rep}, cs={c_cs}, ver={cs.get('schema_version')}"
 
     def check_tray_actions_includes_compliance():

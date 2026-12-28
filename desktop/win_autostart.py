@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import os
+import ntpath
+import subprocess
 import sys
 from typing import Dict, Optional, Protocol
 
@@ -90,6 +92,8 @@ class AutoStartManager:
         minimized_to_tray: bool = True,
         host: str = "127.0.0.1",
         port: int = 8765,
+        config_path: Optional[str] = None,
+        db_path: Optional[str] = None,
     ) -> str:
         exe = executable_path or sys.executable
         is_frozen = getattr(sys, "frozen", False) or exe.lower().endswith(".exe") and "python" not in os.path.basename(exe).lower()
@@ -98,6 +102,10 @@ class AutoStartManager:
             main_script = os.path.abspath(os.path.join(os.path.dirname(__file__), "main_app.py"))
             parts.append(f'"{main_script}"')
         parts.extend(["--host", host, "--port", str(port)])
+        if config_path is not None:
+            parts.extend(["--config", subprocess.list2cmdline([config_path])])
+        if db_path is not None:
+            parts.extend(["--db", subprocess.list2cmdline([db_path])])
         if minimized_to_tray:
             parts.append("--start-minimized")
         return " ".join(parts)
@@ -108,6 +116,20 @@ class AutoStartManager:
     def get_command(self) -> Optional[str]:
         return self.backend.get_value(self.app_name)
 
+    def owns_executable(self, executable_path: Optional[str] = None) -> bool:
+        """Recognize only a quoted executable recorded by this installation."""
+        command = (self.get_command() or "").strip()
+        if not command.startswith('"'):
+            return False
+        closing_quote = command.find('"', 1)
+        if closing_quote <= 1 or (len(command) > closing_quote + 1 and not command[closing_quote + 1].isspace()):
+            return False
+        return ntpath.normcase(ntpath.normpath(command[1:closing_quote])) == ntpath.normcase(
+            ntpath.normpath(executable_path or sys.executable))
+
+    def disable_owned(self, executable_path: Optional[str] = None) -> bool:
+        return self.disable() if self.owns_executable(executable_path) else False
+
     def enable(
         self,
         *,
@@ -115,12 +137,16 @@ class AutoStartManager:
         minimized_to_tray: bool = True,
         host: str = "127.0.0.1",
         port: int = 8765,
+        config_path: Optional[str] = None,
+        db_path: Optional[str] = None,
     ) -> str:
         cmd = self.build_launch_command(
             executable_path=executable_path,
             minimized_to_tray=minimized_to_tray,
             host=host,
             port=port,
+            config_path=config_path,
+            db_path=db_path,
         )
         self.backend.set_value(self.app_name, cmd)
         return cmd

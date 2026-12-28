@@ -11,6 +11,11 @@ import time
 import urllib.request
 from typing import Any, Dict
 
+ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+if ROOT_DIR not in sys.path:
+    sys.path.insert(0, ROOT_DIR)
+from app_version import APP_VERSION
+
 
 def _pick_free_port() -> int:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
@@ -67,6 +72,8 @@ def verify_subprocess_launch(repo_root: str, timeout_sec: float = 12.0) -> Dict[
             with urllib.request.urlopen(f"{base_url}/api/v1/version", timeout=3) as r:
                 ver_data = json.loads(r.read().decode("utf-8"))
 
+            if ver_data.get("version") != APP_VERSION or ready_data.get("checks", {}).get("camera_records") != 0:
+                return {"passed": False, "error": "VERSION_OR_CLEAN_DATABASE_MISMATCH"}
             return {
                 "passed": True,
                 "port": port,
@@ -82,6 +89,9 @@ def verify_subprocess_launch(repo_root: str, timeout_sec: float = 12.0) -> Dict[
                 except subprocess.TimeoutExpired:
                     proc.kill()
                     proc.wait(timeout=2)
+            for stream in (proc.stdout, proc.stderr):
+                if stream is not None:
+                    stream.close()
 
 
 if __name__ == "__main__":

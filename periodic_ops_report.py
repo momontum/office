@@ -1,7 +1,7 @@
 """P407: 全站运维周报/月报聚合报表生成与自动归档引擎"""
 from __future__ import annotations
 
-import time
+from datetime import datetime, timezone
 from typing import Any, Dict
 
 from support_bundle import evaluate_site_health_check
@@ -15,11 +15,12 @@ def build_periodic_ops_summary(server: Any, *, period: str = "weekly") -> Dict[s
     if p not in ALLOWED_PERIODS:
         raise ValueError(f"INVALID_REPORT_PERIOD:{p}")
 
-    now_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-    period_label = time.strftime("%Y-W%W", time.gmtime()) if p == "weekly" else time.strftime("%Y-%m", time.gmtime())
+    now = datetime.now(timezone.utc)
+    now_iso = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+    period_label = f"{now.isocalendar().year}-W{now.isocalendar().week:02d}" if p == "weekly" else now.strftime("%Y-%m")
 
     health = evaluate_site_health_check(server)
-    cab_sla = server.repo.get_cabinet_sla_report()
+    activity, cab_sla = server.repo.support_activity(now)
     comp = server.repo.get_compliance_summary()
     fw = server.repo.get_firmware_audit_report()
     tags_arc = server.repo.get_tags_and_archives_summary()
@@ -39,6 +40,7 @@ def build_periodic_ops_summary(server: Any, *, period: str = "weekly") -> Dict[s
         "period": p,
         "period_label": period_label,
         "generated_at": now_iso,
+        "activity": activity[p],
         "health": {
             "score": health["score"],
             "grade": health["grade"],
@@ -80,6 +82,9 @@ def build_periodic_ops_report(server: Any, *, period: str = "weekly") -> Dict[st
         f"# momontum/office 全站{period_cn}（{summary['period_label']}）",
         "",
         f"- 生成时间（UTC）：`{summary['generated_at']}`",
+        f"- 周期窗口（UTC）：{summary['activity']['start']} ～ {summary['activity']['end']}",
+        f"- 周期内巡检结束：**{summary['activity']['patrol_runs']}** / 新建工单：**{summary['activity']['tickets_created']}** / 完成工单：**{summary['activity']['tickets_resolved']}**",
+        "- 以下为当前全站状态快照；最近工单及升级记录不代表周期累计。",
         f"- 全站体检评分：**{summary['health']['score']} 分 ({summary['health']['grade']})**",
         f"- 综合可用率：**{summary['sla_and_mttr']['overall_availability_pct']}%** | 平均工单 MTTR：**{summary['sla_and_mttr']['overall_mttr_minutes']} 分钟**",
         f"- 台账质量分：**{summary['compliance']['ledger_quality_score']}** | 扩展字段违规：**{summary['compliance']['field_rule_violations']}** | 固件合规率：**{summary['compliance']['firmware_compliance_rate_pct']}%**",
