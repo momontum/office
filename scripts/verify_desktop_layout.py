@@ -12,13 +12,13 @@ os.environ["QT_QPA_PLATFORM"] = "offscreen"
 
 from PySide6.QtCore import QItemSelectionModel, QTimer
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QComboBox, QDialog, QFileDialog, QLayout, QMainWindow, QMessageBox, QPushButton, QScrollArea, QTabWidget, QTableWidget, QWidget
+from PySide6.QtWidgets import QApplication, QComboBox, QDialog, QFileDialog, QInputDialog, QLayout, QMainWindow, QMessageBox, QPushButton, QScrollArea, QTabWidget, QTableWidget, QWidget
 from desktop.app_config import ConfigStore, WorkbenchConfig
 from desktop.ir_history_view import CameraIrHistoryDialog
 from desktop.camera_timeline_view import CameraTimelineDialog
 from desktop.ledger_spreadsheet import XLSX_FILTER
 from desktop.main_app import launch_desktop_gui, start_embedded_server
-from desktop.ops_dashboard_widgets import CameraCaptureDialog, CameraLedgerWidget, OpsWorkbenchController
+from desktop.ops_dashboard_widgets import CameraCaptureDialog, CameraLedgerWidget, OpsWorkbenchController, PatrolAndTicketsWidget
 from desktop.ui_layout import FlowLayout
 
 
@@ -219,6 +219,28 @@ def main() -> None:
                     return QDialog.Rejected
                 with patch.object(CameraTimelineDialog, "exec", inspect_timeline):
                     ledger.timeline_button.click()
+                # Validate actual ledger-to-ticket tab navigation, exact scope and guarded write.
+                for i, (cab,name) in enumerate((("P421","Camera 120"),("other","Camera 120"))):
+                    repo.ingest_alertmanager_webhook({"status":"firing","alerts":[{"fingerprint":f"p432-{i}","labels":{"alertname":"Fixture","cabinet":cab,"camera_name":name}}]})
+                assert ledger.tickets_button.isEnabled()
+                ledger.tickets_button.click()
+                patrol = window.findChild(PatrolAndTicketsWidget)
+                assert patrol is not None and tabs.currentWidget().widget() is patrol
+                assert patrol.ticket_table.rowCount()==1 and "P421" in patrol.ticket_scope_label.text()
+                ticket_path=Path(tmp)/"ticket-report.csv"
+                with patch.object(QFileDialog,"getSaveFileName",return_value=(str(ticket_path),"CSV (*.csv)")):
+                    patrol.export_tickets_button.click()
+                with ticket_path.open(encoding="utf-8-sig",newline="") as f:
+                    assert len(list(csv.DictReader(f)))==1
+                patrol.ticket_table.selectRow(0)
+                with patch.object(QInputDialog,"getText",return_value=("CI fixture",True)):
+                    patrol._transition_selected("ack")
+                assert patrol.ticket_table.item(0,1).text()=="acked"
+                patrol.ticket_status.setCurrentText("firing")
+                assert patrol.ticket_table.rowCount()==0 and not patrol.export_tickets_button.isEnabled()
+                patrol.ticket_status.setCurrentIndex(0)
+                patrol._clear_scope()
+                assert patrol.ticket_table.rowCount()==2
                 dialog = CameraCaptureDialog(
                     OpsWorkbenchController(f"http://127.0.0.1:{server.server_port}"), [], window)
                 # No device selected, no HTTP request; ensure fields are in scrollable content.

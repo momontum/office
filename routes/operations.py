@@ -5,13 +5,36 @@ from oncall_alert_router import dispatch_oncall_routed_alert
 from oncall_alert_router import resolve_oncall_alert_route
 from runbook_auto_trigger import evaluate_runbook_auto_triggers
 import json
+from alert_ticket_service import TicketConflict
 from .common import _RE_MNT_COMPLETE, _RE_NTF_CHANNEL_ID, _RE_ONCALL_SHIFT_ID, _RE_RB_TRIGGER_ID, _RE_RUNBOOK_ID, _RE_SHF_ACK, _RE_SILENCE_ID, _RE_TICKET_ACK
 
 
 def handle_get(self, rid, path, qs, actor) -> bool:
     if path == "/api/v1/alerts/tickets":
+        if "workbench" in qs:
+            try:
+                if qs["workbench"] != ["1"] or any(len(qs.get(k, [])) > 1 for k in ("status","limit","camera_id","q")):
+                    raise ValueError("INVALID_TICKET_QUERY")
+                raw_limit=qs.get("limit",["50"])[0]
+                raw_id=qs.get("camera_id",[None])[0]
+                if len(raw_limit)>3 or not raw_limit.isascii() or not raw_limit.isdecimal() or (raw_id is not None and (len(raw_id)>19 or not raw_id.isascii() or not raw_id.isdecimal())):
+                    raise ValueError("INVALID_TICKET_QUERY")
+                result=self.server.repo.query_ticket_workbench(status=qs.get("status",[None])[0],
+                    limit=int(raw_limit), camera_id=int(raw_id) if raw_id else None,q=qs.get("q",[None])[0])
+            except ValueError:
+                self._send_json(400, {"ok":False,"code":"INVALID_TICKET_QUERY","request_id":rid},rid)
+                return True
+            if result is None:
+                self._send_json(404, {"ok":False,"code":"CAMERA_NOT_FOUND","request_id":rid},rid)
+                return True
+            self._send_json(200, {"ok":True,**result,"request_id":rid},rid)
+            return True
         status_f = qs.get("status", [None])[0]
-        limit = int(qs.get("limit", ["50"])[0])
+        try:
+            limit = int(qs.get("limit", ["50"])[0])
+        except ValueError:
+            self._send_json(400, {"ok":False,"code":"INVALID_TICKET_QUERY","request_id":rid},rid)
+            return True
         items = self.server.repo.list_alert_tickets(status=status_f, limit=limit)
         self._send_json(200, {"ok": True, "total": len(items), "items": items, "request_id": rid}, rid)
         return True
@@ -163,7 +186,13 @@ def handle_post(self, rid, path, qs, actor, raw_body) -> bool:
             body = json.loads(raw_body.decode("utf-8")) if raw_body else {}
             action = str(body.get("action", "ack"))
             note = str(body.get("note", ""))
-            updated = self.server.repo.transition_alert_ticket(int(m_ack.group(1)), action=action, actor=actor, note=note)
+            token = body.get("expected_token")
+            if "expected_token" in body and (not isinstance(token, str) or len(note)>500):
+                raise ValueError("INVALID_TICKET_VERSION_OR_NOTE")
+            updated = self.server.repo.transition_alert_ticket(int(m_ack.group(1)), action=action, actor=actor, note=note, expected_token=token)
+        except TicketConflict as exc:
+            self._send_json(409, {"ok":False,"code":str(exc),"request_id":rid},rid)
+            return True
         except ValueError as exc:
             self._send_json(422, {"ok": False, "code": str(exc), "request_id": rid}, rid)
             return True

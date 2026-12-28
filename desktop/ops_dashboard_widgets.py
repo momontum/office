@@ -1,6 +1,7 @@
 """P213 + P226: momontum/office Windows 10 x64 PySide6 全功能运维工作台组件与无头控制器"""
 from __future__ import annotations
 
+import csv
 import hashlib
 import json
 import math
@@ -15,6 +16,27 @@ from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Tuple
 
 from desktop.ledger_spreadsheet import LEDGER_FILE_FILTER, load_ledger_file, save_ledger_export, save_path_with_suffix
+
+
+def export_ticket_csv(path: str, data: Dict[str, Any]) -> None:
+    """Export only the current verified query result, with formula-safe text and atomic replacement."""
+    cols = ("id","status","severity","alertname","cabinet","camera_name","summary","ack_note","created_at","updated_at")
+    def cell(value):
+        text = "" if value is None else str(value)
+        return "'" + text if text.lstrip().startswith(("=", "+", "-", "@")) or text.startswith(("\t","\r","\n")) else text
+    pending = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8-sig", newline="", dir=os.path.dirname(os.path.abspath(path)), delete=False) as stream:
+            pending = stream.name
+            writer = csv.writer(stream)
+            writer.writerow(("工单ID","状态","级别","告警名称","屏柜","相机","摘要","确认备注","创建时间","更新时间"))
+            for item in data["items"]:
+                writer.writerow([cell(item.get(key)) for key in cols])
+        os.replace(pending,path)
+        pending = None
+    finally:
+        if pending is not None:
+            os.unlink(pending)
 
 
 SCHEDULER_NAMES = {
@@ -533,11 +555,33 @@ class OpsWorkbenchController:
             raise RuntimeError(f"Failed to list alert tickets: HTTP {code}")
         return list(data.get("items", []))
 
-    def ack_alert_ticket(self, ticket_id: int, *, action: str = "ack", note: str = "") -> Dict[str, Any]:
+    def fetch_ticket_workbench(self, *, camera_id=None, status=None, q=None, limit=100):
+        params = {"workbench": 1, "limit": limit}
+        for key, value in (("camera_id", camera_id), ("status", status), ("q", q)):
+            if value is not None and value != "":
+                params[key] = value
+        code, data = self._call_json("/api/v1/alerts/tickets?" + urllib.parse.urlencode(params))
+        if code != 200 or data.get("ok") is not True:
+            raise RuntimeError(f"工单查询失败（HTTP {code}）")
+        items, counts, scope = data.get("items"), data.get("counts"), data.get("scope")
+        if (not isinstance(items,list) or len(items)>limit or not isinstance(counts,dict)
+                or not isinstance(data.get("total"),int) or data["total"]<len(items)
+                or any(type(counts.get(state)) is not int or counts[state]<0 for state in ("firing","acked","silenced","resolved"))
+                or (camera_id is not None and (not isinstance(scope,dict) or scope.get("id")!=camera_id))):
+            raise ValueError("工单响应格式无效")
+        for row in items:
+            if (not isinstance(row,dict) or type(row.get("id")) is not int
+                    or not isinstance(row.get("version_token"),str) or len(row["version_token"])!=64
+                    or (status and row.get("status")!=status)
+                    or (scope is not None and (row.get("cabinet")!=scope["cabinet"] or row.get("camera_name") not in ("",scope["camera_name"])))):
+                raise ValueError("工单数据不匹配")
+        return data
+
+    def ack_alert_ticket(self, ticket_id: int, *, action: str = "ack", note: str = "", expected_token=None) -> Dict[str, Any]:
         _, data = self._call_json(
             f"/api/v1/alerts/tickets/{ticket_id}/ack",
             method="POST",
-            payload={"action": action, "note": note},
+            payload={"action": action, "note": note, **({"expected_token": expected_token} if expected_token is not None else {})},
         )
         return data
 
@@ -1635,7 +1679,7 @@ class OpsWorkbenchController:
 # PySide6 桌面组件（延迟导入，保障 CI 无头环境零依赖导入）
 # ==============================================================================
 try:
-    from PySide6.QtCore import Qt, QTimer
+    from PySide6.QtCore import Qt, QTimer, Signal
     from desktop.ir_history_view import CameraIrHistoryDialog
     from desktop.camera_timeline_view import CameraTimelineDialog
     from desktop.ui_layout import FlowLayout, prepare_table, place_window, scroll_page
@@ -1647,6 +1691,7 @@ try:
         QDoubleSpinBox,
         QFileDialog,
         QFormLayout,
+        QInputDialog,
         QLabel,
         QLineEdit,
         QMessageBox,
@@ -1973,6 +2018,7 @@ try:
                 QMessageBox.critical(self, "导出失败", str(exc))
 
     class CameraLedgerWidget(QWidget):
+        ticket_scope_requested = Signal(object)
         """Tab 2: 摄像头台账管理（汇集屏柜/通道号/状态筛选、单条新增/软删除、模板下载与 Excel/CSV 导入）"""
 
         def __init__(self, controller: OpsWorkbenchController, parent: Optional[QWidget] = None) -> None:
@@ -2005,6 +2051,9 @@ try:
             self.timeline_button = QPushButton("生命周期")
             self.timeline_button.setEnabled(False)
             self.timeline_button.clicked.connect(self._open_timeline)
+            self.tickets_button = QPushButton("关联工单")
+            self.tickets_button.setEnabled(False)
+            self.tickets_button.clicked.connect(self._open_related_tickets)
 
             btn_query.clicked.connect(self.refresh_table)
             self.keyword_input.returnPressed.connect(self.refresh_table)
@@ -2016,7 +2065,7 @@ try:
             btn_tpl.clicked.connect(self._export_template)
             btn_imp.clicked.connect(self._import_ledger)
 
-            for w in (self.cabinet_input, self.keyword_input, self.status_combo, btn_query, btn_add, btn_del, self.batch_edit_button, self.batch_undo_button, btn_tpl, btn_imp, self.history_button, self.timeline_button):
+            for w in (self.cabinet_input, self.keyword_input, self.status_combo, btn_query, btn_add, btn_del, self.batch_edit_button, self.batch_undo_button, btn_tpl, btn_imp, self.history_button, self.timeline_button, self.tickets_button):
                 bar.addWidget(w)
             layout.addLayout(bar)
 
@@ -2139,6 +2188,12 @@ try:
             enabled = len(self.table.selectionModel().selectedRows()) == 1
             self.history_button.setEnabled(enabled)
             self.timeline_button.setEnabled(enabled)
+            self.tickets_button.setEnabled(enabled)
+
+        def _open_related_tickets(self) -> None:
+            ids = self._selected_camera_ids()
+            if len(ids) == 1:
+                self.ticket_scope_requested.emit(ids[0])
 
         def _open_timeline(self) -> None:
             ids = self._selected_camera_ids()
@@ -2545,14 +2600,21 @@ try:
             super().__init__(parent)
             self.controller = controller
             self._last_run_id: Optional[int] = None
+            self._camera_scope = None
+            self._ticket_data = None
+            self._patrol_pending = None
+            self._patrol_timer = QTimer(self)
+            self._patrol_timer.setInterval(100)
+            self._patrol_timer.timeout.connect(self._poll_patrol)
             self._init_ui()
 
         def _init_ui(self) -> None:
             layout = QVBoxLayout(self)
             bar = FlowLayout()
             self.lbl_patrol = QLabel("巡检日报: 尚未触发")
-            btn_run = QPushButton("立即执行全量巡检")
-            btn_exp_html = QPushButton("导出最新 HTML 日报")
+            self.btn_run = QPushButton("执行模拟巡检")
+            btn_run = self.btn_run
+            btn_exp_html = QPushButton("导出选中 HTML 日报")
             btn_ack = QPushButton("确认选中工单")
             btn_resolve = QPushButton("解决选中工单")
             btn_sched = QPushButton("启停周期巡检")
@@ -2574,12 +2636,42 @@ try:
             for w in (btn_run, btn_sched, btn_exp_html, btn_ack, btn_resolve, btn_cleanup, btn_audit_csv, btn_refresh):
                 bar.addWidget(w)
             layout.addLayout(bar)
+            runs_bar = FlowLayout()
+            self.run_combo = QComboBox()
+            self.run_combo.setMinimumContentsLength(15)
+            self.run_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+            runs_bar.addWidget(QLabel("最近巡检"))
+            runs_bar.addWidget(self.run_combo)
+            layout.addLayout(runs_bar)
             self.scheduler_controls = SchedulerAndReportControls(self.controller, self)
             layout.addWidget(self.scheduler_controls)
 
+            filters = FlowLayout()
+            self.ticket_status = QComboBox()
+            self.ticket_status.addItems(["全部状态","firing","acked","silenced","resolved"])
+            self.ticket_keyword = QLineEdit()
+            self.ticket_keyword.setPlaceholderText("告警 / 屏柜 / 点位 / 摘要")
+            self.ticket_keyword.setMaxLength(128)
+            self.ticket_scope_label = QLabel("全部点位")
+            self.ticket_scope_label.setTextFormat(Qt.PlainText)
+            self.ticket_scope_label.setWordWrap(True)
+            clear_scope = QPushButton("清除点位筛选")
+            query = QPushButton("查询工单")
+            self.export_tickets_button = QPushButton("导出当前工单 CSV")
+            self.export_tickets_button.setEnabled(False)
+            clear_scope.clicked.connect(self._clear_scope)
+            query.clicked.connect(self.refresh_tickets)
+            self.ticket_keyword.returnPressed.connect(self.refresh_tickets)
+            self.ticket_status.currentIndexChanged.connect(self.refresh_tickets)
+            self.export_tickets_button.clicked.connect(self._export_tickets)
+            for widget in (self.ticket_status,self.ticket_keyword,query,clear_scope,self.export_tickets_button):
+                filters.addWidget(widget)
+            layout.addLayout(filters)
+            layout.addWidget(self.ticket_scope_label)
             self.ticket_table = QTableWidget(0, 6)
             self.ticket_table.setHorizontalHeaderLabels(["工单ID", "状态", "级别", "告警名称", "屏柜/点位", "摘要与确认备注"])
             self.ticket_table.setSelectionBehavior(QTableWidget.SelectRows)
+            self.ticket_table.setSelectionMode(QTableWidget.SingleSelection)
             self.ticket_table.setEditTriggers(QTableWidget.NoEditTriggers)
             prepare_table(self.ticket_table)
             layout.addWidget(self.ticket_table)
@@ -2592,53 +2684,134 @@ try:
         def refresh_all(self) -> None:
             self.scheduler_controls.refresh_status()
             try:
-                runs = self.controller.list_patrol_runs(5).get("items", [])
-                if runs:
-                    self._last_run_id = int(runs[0]["id"])
-                    self.lbl_patrol.setText(f"最近巡检 #{self._last_run_id}: {runs[0]['status']} ({runs[0]['finished_at']})")
-                tickets = self.controller.list_alert_tickets()
-                self.ticket_table.setRowCount(len(tickets))
-                for r, t in enumerate(tickets):
-                    note = f" | 备注:{t['ack_note']}" if t.get("ack_note") else ""
-                    vals = [
-                        str(t["id"]),
-                        t["status"],
-                        t["severity"],
-                        t["alertname"],
-                        f"{t.get('cabinet', '')}/{t.get('camera_name', '')}",
-                        f"{t.get('summary', '')}{note}",
-                    ]
-                    for c, v in enumerate(vals):
-                        self.ticket_table.setItem(r, c, QTableWidgetItem(v))
+                previous = self.run_combo.currentData()
+                runs = self.controller.list_patrol_runs(20).get("items", [])
+                self.run_combo.clear()
+                for run in runs:
+                    self.run_combo.addItem(f"#{run['id']} · {run['status']} · {run['finished_at']}", int(run["id"]))
+                index = self.run_combo.findData(previous)
+                if index >= 0:
+                    self.run_combo.setCurrentIndex(index)
+                self._last_run_id = int(runs[0]["id"]) if runs else None
+                self.lbl_patrol.setText(f"最近巡检 #{self._last_run_id}: {runs[0]['status']}" if runs else "暂无巡检记录")
             except Exception as exc:
-                QMessageBox.warning(self, "刷新失败", str(exc))
+                self.run_combo.clear()
+                self._last_run_id = None
+                QMessageBox.warning(self,"巡检记录加载失败",str(exc))
+            self.refresh_tickets()
+
+        def open_camera_tickets(self, camera_id: int) -> None:
+            self._camera_scope = camera_id
+            self.ticket_keyword.clear()
+            self.ticket_status.blockSignals(True)
+            self.ticket_status.setCurrentIndex(0)
+            self.ticket_status.blockSignals(False)
+            self.refresh_tickets()
+
+        def _clear_scope(self) -> None:
+            self._camera_scope = None
+            self.refresh_tickets()
+
+        def refresh_tickets(self) -> None:
+            self._ticket_data = None
+            self.ticket_table.setRowCount(0)
+            self.export_tickets_button.setEnabled(False)
+            self.ticket_scope_label.setText("查询中…")
+            status = self.ticket_status.currentText() if self.ticket_status.currentIndex() else None
+            try:
+                data = self.controller.fetch_ticket_workbench(camera_id=self._camera_scope,status=status,q=self.ticket_keyword.text().strip())
+                items, counts, scope = data["items"],data["counts"],data["scope"]
+                label = f"{scope['cabinet']} / {scope['camera_name']}" if scope else "全部点位"
+                self.ticket_scope_label.setText(f"{label} · 待确认 {counts['firing']} / 已确认 {counts['acked']} / 静默 {counts['silenced']} / 已解决 {counts['resolved']} · 当前 {len(items)}/{data['total']} 条")
+                self.ticket_table.setRowCount(len(items))
+                for r, item in enumerate(items):
+                    vals = (item["id"],item["status"],item["severity"],item["alertname"],f"{item['cabinet']}/{item['camera_name']}",f"{item['summary']} | {item['ack_note']}")
+                    for c,v in enumerate(vals):
+                        self.ticket_table.setItem(r,c,QTableWidgetItem(str(v or "")))
+                self._ticket_data = data
+                self.export_tickets_button.setEnabled(bool(items))
+            except Exception as exc:
+                self.ticket_scope_label.setText("工单查询失败，请重试。")
+                QMessageBox.warning(self,"工单查询失败",str(exc))
+
+        def _export_tickets(self) -> None:
+            if not self._ticket_data or not self._ticket_data["items"]:
+                return
+            out,_ = QFileDialog.getSaveFileName(self,"导出当前工单","工单查询.csv","CSV (*.csv)")
+            if out:
+                try:
+                    export_ticket_csv(out if out.lower().endswith(".csv") else out+".csv",self._ticket_data)
+                except Exception as exc:
+                    QMessageBox.warning(self,"导出失败",str(exc))
 
         def _run_patrol(self) -> None:
-            if not self._ensure_admin():
+            if self._patrol_pending is not None or not self._ensure_admin():
                 return
-            res = self.controller.trigger_patrol_run()
-            if res.get("ok"):
-                self._last_run_id = int(res["run"]["id"])
-                QMessageBox.information(self, "巡检完成", f"已生成巡检日报 #{self._last_run_id} ({res['run']['status']})")
-                self.refresh_all()
+            if QMessageBox.question(self,"确认模拟巡检","本次使用模拟驱动，会生成巡检日报，但不代表真实设备抓图。继续？",QMessageBox.Yes|QMessageBox.No,QMessageBox.No)!=QMessageBox.Yes:
+                return
+            pending = queue.Queue(maxsize=1)
+            self._patrol_pending = pending
+            self.btn_run.setEnabled(False)
+            self.lbl_patrol.setText("模拟巡检执行中…")
+            controller = self.controller
+            def run():
+                try:
+                    pending.put((controller.trigger_patrol_run(driver="simulated"),None))
+                except Exception:
+                    pending.put((None,"请求未确认成功，请刷新巡检记录，不要立即重复触发。"))
+            try:
+                threading.Thread(target=run,name="office-patrol",daemon=True).start()
+            except RuntimeError:
+                pending.put((None,"无法启动巡检。"))
+            self._patrol_timer.start()
+
+        def _poll_patrol(self) -> None:
+            if self._patrol_pending is None:
+                return
+            try:
+                data,error = self._patrol_pending.get_nowait()
+            except queue.Empty:
+                return
+            self._patrol_pending = None
+            self._patrol_timer.stop()
+            self.btn_run.setEnabled(True)
+            self.refresh_all()
+            if error or not data or data.get("ok") is not True:
+                QMessageBox.warning(self,"巡检未确认成功",error or str((data or {}).get("code","请刷新巡检记录")))
+            else:
+                index = self.run_combo.findData(int(data["run"]["id"]))
+                if index>=0:
+                    self.run_combo.setCurrentIndex(index)
 
         def _export_html(self) -> None:
-            if not self._last_run_id:
-                QMessageBox.information(self, "提示", "请先执行一次巡检。")
+            run_id = self.run_combo.currentData()
+            if run_id is None:
+                QMessageBox.information(self,"提示","请先选择巡检记录。")
                 return
-            out, _ = QFileDialog.getSaveFileName(self, "导出 HTML 巡检日报", f"patrol_report_{self._last_run_id}.html", "HTML (*.html)")
+            out,_ = QFileDialog.getSaveFileName(self,"导出 HTML 巡检日报",f"patrol_report_{run_id}.html","HTML (*.html)")
             if out:
-                self.controller.export_patrol_report(self._last_run_id, out, fmt="html")
-                QMessageBox.information(self, "导出完成", f"日报已保存至: {out}")
+                try:
+                    self.controller.export_patrol_report(run_id,out,fmt="html")
+                except Exception as exc:
+                    QMessageBox.warning(self,"导出失败",str(exc))
 
         def _toggle_scheduler(self) -> None:
             if not self._ensure_admin():
                 return
-            cur = self.controller.get_patrol_scheduler().get("scheduler", {})
-            next_state = not bool(cur.get("running", False))
-            res = self.controller.configure_patrol_scheduler(enabled=next_state, interval_sec=300.0)
-            if res.get("ok"):
-                QMessageBox.information(self, "调度器状态已更新", f"后台周期巡检: {'已启动' if next_state else '已停止'} (间隔 300s)")
+            try:
+                cur = self.controller.get_patrol_scheduler().get("scheduler", {})
+                if type(cur.get("running")) is not bool:
+                    raise ValueError("无法确认调度器当前状态")
+                next_state = not cur["running"]
+                action = "启动" if next_state else "停止"
+                if QMessageBox.question(self,"确认周期巡检",f"{action}周期巡检？当前驱动 {cur.get('default_driver','未知')}；保留原有间隔和配置。",QMessageBox.Yes|QMessageBox.No,QMessageBox.No)!=QMessageBox.Yes:
+                    return
+                res = self.controller.configure_patrol_scheduler(enabled=next_state)
+                if not res.get("ok"):
+                    raise RuntimeError(str(res.get("code","调度器状态未确认")))
+                self.scheduler_controls.refresh_status()
+            except Exception as exc:
+                QMessageBox.warning(self,"调度器操作未确认",str(exc))
 
         def _export_audit_csv(self) -> None:
             if not self._ensure_admin():
@@ -2664,14 +2837,29 @@ try:
 
         def _transition_selected(self, action: str) -> None:
             row = self.ticket_table.currentRow()
-            if row < 0:
+            if not self._ticket_data or not self.ticket_table.selectedItems() or not 0 <= row < len(self._ticket_data["items"]):
+                return
+            item = self._ticket_data["items"][row]
+            allowed = ("firing",) if action == "ack" else ("firing","acked","silenced")
+            if item["status"] not in allowed:
+                QMessageBox.information(self,"提示","工单当前状态不允许此操作。")
                 return
             if not self._ensure_admin():
                 return
-            tid = int(self.ticket_table.item(row, 0).text())
-            res = self.controller.ack_alert_ticket(tid, action=action, note=f"桌面端{action}")
-            if res.get("ok"):
-                self.refresh_all()
+            label = "确认" if action == "ack" else "解决"
+            note,ok = QInputDialog.getText(self,"确认工单操作",f"{label}工单 #{item['id']}？请输入处置备注（最多 500 字）")
+            if not ok:
+                return
+            if len(note)>500:
+                QMessageBox.warning(self,"备注过长","最多 500 字。")
+                return
+            try:
+                res = self.controller.ack_alert_ticket(item["id"],action=action,note=note,expected_token=item["version_token"])
+                if not res.get("ok"):
+                    QMessageBox.warning(self,"工单未更新",str(res.get("code","请重新查询")))
+            except Exception:
+                QMessageBox.warning(self,"工单结果未确认","请重新查询工单状态后再操作。")
+            self.refresh_tickets()
 
     class NotificationAndBackupWidget(QWidget):
         """Tab 7: 企业微信/钉钉/飞书外发通道、告警总线自动联动、自动热备与屏柜报表导出"""

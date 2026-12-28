@@ -186,6 +186,48 @@ def list_tickets(conn: sqlite3.Connection, *, status: Optional[str] = None, limi
     return [dict(r) for r in rows]
 
 
+TICKET_STATES = ("firing", "acked", "silenced", "resolved")
+
+
+class TicketConflict(ValueError):
+    """A ticket changed since the operator reviewed it."""
+
+
+def ticket_version(row) -> str:
+    return hashlib.sha256(json.dumps(dict(row), sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def query_ticket_workbench(conn, *, status=None, camera_id=None, limit=50, q=None):
+    if (status is not None and status not in TICKET_STATES
+            or type(limit) is not int or not 1 <= limit <= 200
+            or q is not None and (not isinstance(q, str) or len(q) > 128)
+            or camera_id is not None and (type(camera_id) is not int or not 1 <= camera_id <= 2**63-1)):
+        raise ValueError("INVALID_TICKET_QUERY")
+    filters, params = [], []
+    scope = None
+    if camera_id is not None:
+        row = conn.execute("SELECT id,cabinet,camera_name,channel_no FROM camera_ledger WHERE id=? AND deleted_at IS NULL", (camera_id,)).fetchone()
+        if row is None:
+            return None
+        scope = dict(row)
+        filters.append("cabinet=? AND (camera_name=? OR camera_name='')")
+        params.extend((scope["cabinet"], scope["camera_name"]))
+    if q:
+        filters.append("(" + " OR ".join(f"instr(lower({field}),lower(?))>0" for field in ("alertname","cabinet","camera_name","summary")) + ")")
+        params.extend([q]*4)
+    where = " WHERE " + " AND ".join(filters) if filters else ""
+    counts = {state: 0 for state in TICKET_STATES}
+    for row in conn.execute("SELECT status,COUNT(*) AS n FROM alert_tickets"+where+" GROUP BY status", params):
+        counts[row["status"]] = int(row["n"])
+    if status:
+        filters.append("status=?")
+        params.append(status)
+    where = " WHERE " + " AND ".join(filters) if filters else ""
+    total = counts[status] if status else sum(counts.values())
+    rows = conn.execute("SELECT * FROM alert_tickets"+where+" ORDER BY id DESC LIMIT ?", (*params,limit)).fetchall()
+    return {"scope":scope,"counts":counts,"total":total,"items":[{**dict(row),"version_token":ticket_version(row)} for row in rows]}
+
+
 def transition_ticket(
     conn: sqlite3.Connection,
     ticket_id: int,
@@ -193,11 +235,19 @@ def transition_ticket(
     action: str,  # ack | resolve
     actor: str,
     note: str = "",
+    expected_token: Optional[str] = None,
 ) -> Optional[Dict[str, Any]]:
     row = conn.execute("SELECT * FROM alert_tickets WHERE id = ?", (ticket_id,)).fetchone()
     if not row:
         return None
     act = action.strip().lower()
+    if expected_token is not None:
+        if not isinstance(expected_token,str) or len(expected_token)!=64 or any(c not in "0123456789abcdef" for c in expected_token):
+            raise ValueError("INVALID_TICKET_VERSION")
+        if expected_token != ticket_version(row):
+            raise TicketConflict("TICKET_CHANGED")
+        if (act == "ack" and row["status"] != "firing") or (act == "resolve" and row["status"] not in ("firing","acked","silenced")):
+            raise TicketConflict("TICKET_STATE_CONFLICT")
     now = _now_utc()
     if act == "ack":
         conn.execute(

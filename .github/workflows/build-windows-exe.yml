@@ -44,7 +44,7 @@ jobs:
 
       - name: Verify Windows dashboard, camera, and release contracts
         run: |
-          python -m unittest tests.test_p412_dashboard_readiness tests.test_p413_client_coordination tests.test_p414_route_dispatch tests.test_p415_camera_integration tests.test_p416_capture_workbench tests.test_p417_windows_release tests.test_p418_local_recovery tests.test_p419_windows_installer tests.test_p420_window_placement -v
+          python -m unittest tests.test_p412_dashboard_readiness tests.test_p413_client_coordination tests.test_p414_route_dispatch tests.test_p415_camera_integration tests.test_p416_capture_workbench tests.test_p417_windows_release tests.test_p418_local_recovery tests.test_p419_windows_installer tests.test_p420_window_placement tests.test_p428_p432_ticket_release -v
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node scripts/verify_web_dashboard.mjs
 
@@ -85,6 +85,7 @@ jobs:
           python scripts/generate_perf_baseline.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python scripts/run_all_tests_offline.py | Tee-Object -FilePath smoke_gate_report.json
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
       - name: Upload Smoke Gate Report
         if: always()

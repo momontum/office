@@ -313,7 +313,12 @@ def launch_desktop_gui(
 
     patrol_tab = PatrolAndTicketsWidget(controller)
     patrol_tab.refresh_all()
-    tabs.addTab(scroll_page(patrol_tab), "定时巡检与告警工单")
+    patrol_page = scroll_page(patrol_tab)
+    tabs.addTab(patrol_page, "定时巡检与告警工单")
+    def show_related_tickets(camera_id: int) -> None:
+        tabs.setCurrentWidget(patrol_page)
+        patrol_tab.open_camera_tickets(camera_id)
+    cam_tab.ticket_scope_requested.connect(show_related_tickets)
 
     ntf_bak_tab = NotificationAndBackupWidget(controller)
     ntf_bak_tab.refresh_all()

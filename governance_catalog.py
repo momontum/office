@@ -381,6 +381,20 @@ def export_openapi_spec(version: str = APP_VERSION) -> Dict[str, Any]:
             ]
             op["responses"]["400"] = {"description": "Invalid timeline query"}
             op["responses"]["404"] = {"description": "Camera not found"}
+        if ep.id == "ALT-02":
+            op["description"] = "Legacy list unchanged; workbench=1 enables exact active camera_id scope, literal keyword q, bounded results and status counts before status filter."
+            op["parameters"] = [
+                {"name":"workbench","in":"query","schema":{"type":"integer","enum":[1]}},
+                {"name":"camera_id","in":"query","schema":{"type":"integer","minimum":1}},
+                {"name":"status","in":"query","schema":{"type":"string","enum":["firing","acked","silenced","resolved"]}},
+                {"name":"q","in":"query","schema":{"type":"string","maxLength":128}},
+                {"name":"limit","in":"query","schema":{"type":"integer","minimum":1,"maximum":200}},
+            ]
+            op["responses"]["400"] = {"description":"Invalid workbench query"}
+            op["responses"]["404"] = {"description":"Camera no longer exists"}
+        if ep.id == "ALT-03":
+            op["description"] = "Optional expected_token from workbench list binds a transition to the reviewed ticket state. A changed or incompatible state returns 409."
+            op["responses"]["409"] = {"description":"Ticket changed or state conflict"}
         if ep.auth.startswith("bearer_"):
             op["security"] = [{"BearerAuth": []}]
         paths.setdefault(ep.path, {})[method_lower] = op

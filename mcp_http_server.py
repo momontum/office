@@ -19,7 +19,7 @@ from shift_handover import acknowledge_shift_handover, create_shift_handover, ge
 from mcp_resources_prompts import McpResourcesAndPrompts
 from sync_diff_service import preview_encrypted_sync_diff
 from thermal_profiles import apply_thermal_profile, list_thermal_profiles
-from alert_ticket_service import create_silence, delete_silence, ingest_alertmanager_webhook, list_active_silences, list_tickets, transition_ticket
+from alert_ticket_service import query_ticket_workbench, create_silence, delete_silence, ingest_alertmanager_webhook, list_active_silences, list_tickets, transition_ticket
 from patrol_scheduler import PatrolScheduler, get_patrol_run_detail, list_patrol_runs, save_patrol_run
 from retention_policy import RetentionConfig, inspect_retention_status, run_retention_cleanup
 from runbook_engine import RunbookWorkflowEngine, get_runbook_execution, list_runbook_executions, save_runbook_execution
@@ -424,9 +424,13 @@ class OpsRepository:
         with self._lock:
             return list_tickets(self._conn, status=status, limit=limit)
 
-    def transition_alert_ticket(self, ticket_id: int, *, action: str, actor: str, note: str = "") -> Optional[Dict[str, Any]]:
+    def query_ticket_workbench(self, **filters):
         with self._lock:
-            return transition_ticket(self._conn, ticket_id, action=action, actor=actor, note=note)
+            return query_ticket_workbench(self._conn, **filters)
+
+    def transition_alert_ticket(self, ticket_id: int, *, action: str, actor: str, note: str = "", expected_token: Optional[str] = None) -> Optional[Dict[str, Any]]:
+        with self._lock:
+            return transition_ticket(self._conn, ticket_id, action=action, actor=actor, note=note, expected_token=expected_token)
 
     def list_alert_silences(self, include_expired: bool = False) -> List[Dict[str, Any]]:
         with self._lock:
