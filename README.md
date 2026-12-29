@@ -1,47 +1,58 @@
-# momontum/office — 运维工作台 & 鸿蒙 CamLedger Pro / NetOps Desk 共用治理后台 (v5.7.0 · 200-Endpoint Milestone)
+# Office 6.0 · 摄像机检修
 
-面向工业红外测温监控、摄像头台账治理与本地运维知识库的离线一体化工具集：
-- **Windows 10 x64 桌面端（PySide6 + SQLite WAL）**：内嵌局域网治理与 MCP 服务，支持单文件 `.exe` 打包。
-- **200 端点局域网治理 API & OpenAPI 3.1.0**：默认只读防线、CIDR 白名单、防 DNS Rebinding、安全响应头与审计日志。
-- **Streamable HTTP MCP Server (`/mcp`)**：遵循 `2025-03-26` 协议，支持 JSON 与 `text/event-stream` SSE 双模式与 `Mcp-Session-Id` 生命周期管理，内置 38 个只读运维工具。
-- **红外测温可观测性**：原生暴露 Prometheus `/metrics`，一键导出 Alertmanager 规则 YAML 与 Grafana Top-5 热点看板 JSON。
-- **鸿蒙 Next 客户端（ArkTS / ArkUI）**：提供 `OpsGovernanceClient.ets`、`CamLedgerDashboardPage.ets`（台账与热点）与 `NetOpsDeskDiagnosticsPage.ets`（策略、WAL 摘要与抓图故障诊断）。
+Windows 10 / 11 x64 单机测试版，供现场维修人员使用。左侧是按汇集屏柜分组的设备台账，右侧用于连接预览、云台点动、抓图和验收。首开是空台账，启动时不连接设备。
 
-## 快速开始
+## 第一次使用
 
-使用 Python 3.10 或更高版本，在项目根目录执行。桌面端首次启动时会提示为本机 `admin` 设置密码。没有预设的登录密码，旧库已有账号会保留。升级已有部署时请先在本机更换旧版演示账号的密码，再启用局域网监听。
+1. 解压后双击 `OfficeCamera.exe`。无需另装 Python 或启动后台服务。
+2. 点「新增设备」录入一个点位，或点「导入」选择旧版台账。通过「空白模板」可以随时生成 Excel 表头。
+3. 核对点位、IP、品牌、设备类型、端口和视频通道。台账里的「通道号」保留原始编号，例如 001。「视频通道」是设备取流、抓图与控制用的数字，直连时通常为 1。通过录像机时需手动核对通道映射。
+4. 选中点位，点「测试连接」。也可用屏柜、关键字和状态筛选后点「检测当前列表」。只检测选定的内网设备，不自动发现其他地址。
+5. 点「连接预览」，输入有权限的设备账号和密码。先用主码流检查细节，卡顿时试子码流。双击画面可全屏，按 Esc 返回。RTSP 未开启时可以试「连续抓图」，此模式适合看静态清晰度，无法判断视频是否流畅。
+
+## 维修后验收
+
+- **画面**　核对点位是否正确，观察清晰度、偏色、遮挡、卡顿及黑屏，确认后手动勾选「画面正常」。
+- **云台**　在现场确认转动范围安全，逐个短按上下左右，观察移动方向和停止情况。点动成功后由维修人员勾选「云台转动正常」。固定机自动免测。设备类型待确认时不能通过验收。
+- **停止**　方向键每次只发起一次点动。海康请求 350 毫秒限时移动，大华发送开始指令，短暂等待后发送停止。实际时长受网络和设备影响。如动作异常，点「停止」并在现场核对。未收到停止确认时会锁定切换和验收，需再次停止。请保留设备原厂控制手段。
+- **留证**　建议转动后回到目标位置再点「抓图留证」。保存的是当前预览帧，分辨率取决于预览模式。确认画面、云台及本次抓图后点「验收通过」。断开、切换设备后不能沿用上次的勾选或图片。
+- **待返修**　断网、花屏、无法转动或其他异常时填写问题并点「待返修」。无图也可以登记。
+- **查看**　打开「检修记录与抓图」查看原图、时间和结论。勾选「含连接测试」可查连接及预览结果。取消「仅当前点位」可查全部记录，包括已经移出台账的点位。
+
+## 如何理解在线状态
+
+| 状态 | 判断依据 |
+| --- | --- |
+| 在线 | 预览收到图像、抓图接口返回 JPEG 或要求认证、或 RTSP 接口响应。仍需登录并目视验收 |
+| 离线 | 已配置的抓图和视频接口均无响应。请核对供电、网络、地址及端口 |
+| 待测 | 尚未测试、状态超过 5 分钟、信息不全或接口响应不能判定 |
+
+设备缺少品牌时先检查 RTSP，未得到响应则保留待测。检测过程不使用保存的密码。连接录像机时，接口在线仅表示录像机服务可达，需逐通道预览确认前端摄像机。状态可通过按钮重新检测，持续预览时自动更新当前设备状态。
+
+## 台账和数据
+
+- 支持 Excel (.xlsx)、UTF-8 CSV、旧版 SQLite (.db/.sqlite/.sqlite3，cameras 或 camera_ledger 表)。建议先关闭旧程序，备份文件再导入。旧库以只读方式打开，保留点位、安装位置、汇集屏柜、通道号、IP、账号、备注和自定义列。旧库已删除行、密码列和旧在线状态不导入。旧版外部照片和历史报告请保留原件，本版不会自动搬移。
+- 批量导入仅新增。屏柜与台账通道号同时存在时以两者去重，否则按安装位置、名称、IP 和视频通道去重。任一条有错会取消整批写入。导出包含全部在册设备及最近检测时间，不含密码、照片和检修历史。
+- 数据位于当前 Windows 用户的 `%LOCALAPPDATA%\OfficeCamera`。点「打开数据目录」可见 `maintenance.sqlite3` 和按日期归档的「抓图」文件夹。备份请先关闭程序并复制整个目录。请妥善保管台账和照片，不要把密码或带密码的链接写在备注和自定义列里。
+- 仅用于获授权的内网。允许私网 IPv4，回环地址供本机模拟。密码仅用于本次连接。勾选 HTTPS 时需使用客户端信任的有效证书。该开关作用于抓图和控制，RTSP 视频仍通过 TCP 传输。
+
+## 兼容范围和现场验证
+
+已针对海康威视和大华常见设备接口开发。视频使用 RTSP 主码流或子码流，抓图和云台使用 HTTP Digest 认证。海康使用 ISAPI，参见[海康云台调用示例](https://github.com/Iakovosv/hikvision-isapi/blob/main/docs/ISAPI-ENDPOINTS.md)。大华使用 CGI，参见[大华 HTTP 接口说明](https://gizmoware.net/easyptz/DAHUA_HTTP_API_FOR_IPC%20V1.67.pdf#page=68)和[大华取流说明](https://www.dahuawiki.com/Remote_Access/Embed_Video_Feed_On_Website)。
+
+已做本机模拟验证。现场需核对具体型号、固件、账号权限、抓图及云台接口是否开启。录像机转发、各型号的云台动作与现场实时画质均待实机验证。建议先各选一台海康和大华设备，再测试一台固定机和一个已知离线点位。
+
+## 开发与打包
+
+使用 Python 3.12 x64，在仓库根目录执行以下命令。
 
 ```powershell
-python -m pip install PySide6
-python -m desktop.main_app
-```
-
-无界面模式可以在空账号库中单独初始化管理员，然后启动服务。
-
-```powershell
-python -m desktop.main_app --init-admin
-python -m desktop.main_app --headless --host 127.0.0.1 --port 8765
-```
-
-访问 [本地看板](http://127.0.0.1:8765/dashboard)。工作台默认使用本地 SQLite 数据库。需要自定义配置时，复制 `ops_workbench_config.example.json` 为 `ops_workbench_config.json`。请勿提交数据库、运行配置、证书和诊断包。
-
-## 离线诊断包 v2
-
-登录管理员账号后，可点击桌面端顶部工具栏的「一键诊断支持包」导出，也可以调用 `POST /api/v1/diagnostics/support-bundle`。客户端在写入文件前比对响应头 `X-Support-Bundle-SHA256`。
-
-- `diagnostics/weekly.json` 和 `monthly.json` 按 UTC 本周一或本月一日零时起算，分别统计巡检完成、工单创建和解决次数。每份报告的 `current` 是导出时的即时指标。
-- `diagnostics/cabinet_sla.csv` 包含屏柜可用率和平均修复时间（分钟）。`schedulers.json` 和 `endpoints.json` 记录五个调度器的状态、最近运行时间与接口分类汇总。
-- `manifest.json` 记录 13 个文件的字节数和 SHA-256。校验函数 `verify_support_bundle_zip` 也能读取旧版 v1。内嵌 SQLite 仅保留脱敏台账样本，恢复数据请使用备份功能。包内仍有屏柜名称、网段和审计账号，分享前请复核。
-
-## 验证
-
-TLS 检查需要 OpenSSL。Windows 也可使用 Git for Windows 自带的版本。离线检查在临时数据库中生成随机测试账号。
-
-```powershell
-python scripts/verify_headless_launch.py
-python scripts/run_all_tests_offline.py
-python -m pip install pytest
+python -m pip install -r requirements.txt "pytest>=8,<10" "pyinstaller>=6.16,<7"
 python -m pytest -q
+python main.py --self-test
+python scripts/build.py
 ```
 
-详细安装、安全配置、PyInstaller 打包与鸿蒙端联调步骤见 [`docs/WINDOWS_OPS_MANUAL.md`](docs/WINDOWS_OPS_MANUAL.md)。
+输出为 `dist/OfficeCamera.exe`。测试使用临时数据库、本机模拟接口及生成的 H.264 视频流，不需要现场账号。Windows 工作流还会启动打包后的程序执行自检。
+
+本版移除了运维大屏、工单、联邦同步、红外分析和服务器等无关模块。[旧版代码仍可回查](https://github.com/momontum/office/tree/4b70f33486889d43463a97ee34cb1f0da0fda3ea)。
