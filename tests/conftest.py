@@ -78,3 +78,36 @@ def simulator(jpg):
         finally:
             srv.shutdown()
             thread.join()
+
+
+@pytest.fixture(scope="session")
+def tls(tmp_path_factory):
+    from office_gateway import make_cert
+    import shutil
+    from pathlib import Path
+    folder = tmp_path_factory.mktemp("tls")
+    openssl = shutil.which("openssl") or str(Path(os.environ["ProgramFiles"])/"Git/usr/bin/openssl.exe")
+    make_cert(folder, "127.0.0.1", openssl)
+    return folder
+
+
+@pytest.fixture
+def relay(tls):
+    from camera_office.relay import Pairing, target
+    from office_gateway import CameraServer, device_key
+    from dataclasses import replace
+    import secrets
+    running = []
+
+    def start(cam, source="127.0.0.1", site="a"*32):
+        pair = Pairing(site, "127.0.0.1", 0, (tls/"server.pem").read_text(), secrets.token_urlsafe(32))
+        server = CameraServer(pair, ["127.0.0.1"], source, {device_key(target(cam)): cam}, tls)
+        thread = threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True)
+        thread.start()
+        running.append((server, thread))
+        return replace(pair, port=server.server_port)
+    yield start
+    for server, thread in running:
+        server.shutdown()
+        server.server_close()
+        thread.join()

@@ -1,4 +1,4 @@
-name: Office Camera · Windows
+name: Office Camera · Windows and Linux
 on:
   push:
     branches: [main, feature/camera-repair]
@@ -9,6 +9,35 @@ permissions:
   contents: read
 
 jobs:
+  gateway:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      QT_QPA_PLATFORM: offscreen
+      NO_PROXY: "127.0.0.1,localhost"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Build isolated Linux distribution
+        run: |
+          python scripts/package_gateway.py
+          tar -xzf dist/OfficeCamera-Gateway-Linux.tar.gz -C "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP/office-gateway"
+          python -m pip install -r requirements.txt
+          python office_gateway.py --help
+      - name: Test Linux HTTPS camera service, permissions and video
+        run: |
+          python -m pip install -r requirements.txt "pytest>=8,<10"
+          python -m pytest -q tests/test_gateway.py tests/test_rtsp.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OfficeCamera-Gateway-Linux
+          path: dist/OfficeCamera-Gateway-Linux.tar.gz
+          if-no-files-found: error
+
   camera:
     runs-on: windows-latest
     timeout-minutes: 20

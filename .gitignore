@@ -17,3 +17,9 @@ dist/
 evidence/
 local-data/
 *.log
+*.pair
+*.key
+*.pem
+private/
+allow.json
+*.tar.gz

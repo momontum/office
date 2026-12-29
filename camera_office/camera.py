@@ -46,13 +46,24 @@ def rtsp_url(cam: Camera, user: str, password: str, sub: bool):
     return f"rtsp://{auth}{cam.ip}:{cam.rtsp_port}{path}"
 
 
+class _BoundAdapter(requests.adapters.HTTPAdapter):
+    def __init__(self, source):
+        self.source = source
+        super().__init__()
+
+    def init_poolmanager(self, connections, maxsize, block=False, **opts):
+        super().init_poolmanager(connections, maxsize, block, source_address=(self.source, 0), **opts)
+
+
 class Device:
-    def __init__(self, cam: Camera, user="", password=""):
+    def __init__(self, cam: Camera, user="", password="", *, source=None):
         cam.target()
         self.cam = cam
         self.base = f"{'https' if cam.https else 'http'}://{cam.ip}:{cam.http_port}"
         self.session = requests.Session()
         self.session.trust_env = False
+        if source:
+            self.session.mount(self.base, _BoundAdapter(source))
         if user:
             self.session.auth = HTTPDigestAuth(user, password)
 
@@ -139,10 +150,11 @@ class Device:
             self.stop(direction)
 
 
-def _rtsp_status(cam):
+def _rtsp_status(cam, source=None):
     # Test only the configured RTSP interface. OPTIONS never starts playback or PTZ.
     try:
-        with socket.create_connection((cam.ip, cam.rtsp_port), timeout=2) as sock:
+        with socket.create_connection((cam.ip, cam.rtsp_port), timeout=2,
+                                      source_address=(source, 0) if source else None) as sock:
             sock.sendall(b"OPTIONS * RTSP/1.0\r\nCSeq: 1\r\n\r\n")
             with sock.makefile("rb") as stream:
                 status = stream.readline(256).split()
@@ -153,18 +165,18 @@ def _rtsp_status(cam):
         return OFFLINE, "视频接口无响应，请核对端口"
 
 
-def probe(cam: Camera):
+def probe(cam: Camera, source=None):
     """Use only anonymous requests to the selected device, with no login attempts."""
     try:
         cam.target(require_brand=False)
     except ValueError as e:
         return UNTESTED, str(e)
     if cam.brand == UNKNOWN:
-        status, msg = _rtsp_status(cam)
+        status, msg = _rtsp_status(cam, source)
         if status != ONLINE:
             return UNTESTED, "请补全品牌后检测抓图接口"
         return status, msg
-    device = Device(cam)
+    device = Device(cam, source=source)
     try:
         prefix = device.request(picture_path(cam), probe=True)
         if prefix.startswith(b"\xff\xd8"):
@@ -176,7 +188,7 @@ def probe(cam: Camera):
         http = e.status, str(e)
     finally:
         device.close()
-    video = _rtsp_status(cam)
+    video = _rtsp_status(cam, source)
     if video[0] == ONLINE or http[0] == OFFLINE and video[0] == UNTESTED:
         return video
     return http

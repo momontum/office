@@ -7,16 +7,18 @@ from openpyxl import load_workbook
 import pytest
 
 from camera_office.exchange import read_ledger, write_ledger
+from camera_office.secrets_win import reveal
 from camera_office.ledger import Camera, DAHUA, FIXED, HIK, OFFLINE, ONLINE, PTZ, UNKNOWN, UNTESTED
 
 
-def test_csv_import_original_columns_and_password_filter(tmp_path):
+def test_csv_import_original_columns_and_password_isolation(tmp_path):
     path = tmp_path / "table.csv"
     path.write_text("点位名称,IP地址,安装位置,汇集屏柜,通道号,管理员账号,管理员密码,备注,区号,在线状态\n"
                     "入口,10.0.0.2,配电层,A,001,operator,ignore-me,有护罩,四区,在线\n", encoding="utf-8-sig")
     cam, = read_ledger(path)
     assert cam.cabinet == "A" and cam.number == "001" and cam.username == "operator"
     assert cam.extra == {"区号": "四区"} and "ignore-me" not in repr(cam)
+    assert reveal(cam.protected) == "ignore-me"
     assert cam.brand == UNKNOWN and cam.current == UNTESTED and cam.matches("入口 四区 10.0.")
 
 
@@ -49,6 +51,8 @@ def test_read_old_db_without_modification(tmp_path, version):
     before = path.read_bytes()
     cam, = read_ledger(path)
     assert cam.extra == {"序列号": "ABC"} and "omit" not in repr(cam)
+    if version == 1:
+        assert reveal(cam.protected) == "omit"
     assert cam.brand == HIK and cam.memo == "备注" and cam.number == "01"
     assert before == path.read_bytes()
 

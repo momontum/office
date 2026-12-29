@@ -4,16 +4,18 @@ from dataclasses import replace
 import json
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QUrl
+from PySide6.QtCore import Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices, QPixmap
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QDialog, QFormLayout, QGridLayout, QHBoxLayout, QHeaderView,
+    QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout, QGridLayout, QHBoxLayout, QHeaderView,
     QLabel, QLineEdit, QMessageBox, QPushButton, QScrollArea, QSpinBox, QTableWidget,
     QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
-from .camera import JPEG, RTSP_MAIN, RTSP_SUB
+from .camera import DeviceError, JPEG, RTSP_MAIN, RTSP_SUB
 from .ledger import Camera, DAHUA, FIXED, HIK, PTZ, UNKNOWN, stamp
+from .relay import Pairing, allowlist
+from .secrets_win import seal
 
 
 def button(text, role="", callback=None):
@@ -101,13 +103,22 @@ class CameraForm(QDialog):
         self.secure.setChecked(self.cam.https)
         self.secure.toggled.connect(self.switch_port)
         grid.addWidget(self.secure, 7, 2, 1, 2)
+        self.password = QLineEdit()
+        self.password.setEchoMode(QLineEdit.Password)
+        self.password.setPlaceholderText("已保存，留空不改" if self.cam.protected else "可选，保存在本机")
+        self.erase = QCheckBox("清除已存密码")
+        self.erase.setEnabled(bool(self.cam.protected))
+        self.erase.toggled.connect(self.password.setDisabled)
+        grid.addWidget(label("设备密码", "muted"), 8, 0)
+        grid.addWidget(self.password, 8, 1)
+        grid.addWidget(self.erase, 8, 2, 1, 2)
         self.extras = {}
-        for i, (k, v) in enumerate(self.cam.extra.items(), 8):
+        for i, (k, v) in enumerate(self.cam.extra.items(), 9):
             self.extras[k] = QLineEdit(v)
             grid.addWidget(label(k, "muted"), i, 0)
             grid.addWidget(self.extras[k], i, 1, 1, 3)
-        field("备注", "memo", 8 + len(self.extras), span=3)
-        grid.setRowStretch(9 + len(self.extras), 1)
+        field("备注", "memo", 9 + len(self.extras), span=3)
+        grid.setRowStretch(10 + len(self.extras), 1)
         grid.setColumnStretch(1, 1)
         grid.setColumnStretch(3, 1)
         scroll.setWidget(content)
@@ -131,12 +142,24 @@ class CameraForm(QDialog):
             else:
                 data[k] = edit.text().strip()
         data["extra"] = {k: edit.text() for k, edit in self.extras.items()}
-        self.cam = replace(self.cam, **data, https=self.secure.isChecked())
+        updated = replace(self.cam, **data, https=self.secure.isChecked())
         try:
-            self.cam.validate()
+            updated.validate()
+            if self.erase.isChecked():
+                updated = replace(updated, protected=b"")
+            elif self.password.text():
+                updated = replace(updated, protected=seal(self.password.text()))
+            elif self.cam.protected and (updated.endpoint != self.cam.endpoint or
+                                         updated.username != self.cam.username):
+                if QMessageBox.question(self, "清除旧密码", "地址、通道或账号已变化，保存后将清除原密码。继续？",
+                                        QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
+                    return
+                updated = replace(updated, protected=b"")
         except ValueError as e:
             QMessageBox.warning(self, "请检查台账", str(e))
             return
+        self.cam = updated
+        self.password.clear()
         super().accept()
 
 
@@ -155,7 +178,7 @@ class ConnectDialog(QDialog):
         self.user = QLineEdit(cam.username)
         self.password = QLineEdit()
         self.password.setEchoMode(QLineEdit.Password)
-        self.password.setPlaceholderText("仅用于此次连接")
+        self.password.setPlaceholderText("留空使用已保存密码" if cam.protected else "仅用于此次连接")
         self.source = combo([RTSP_MAIN, RTSP_SUB, JPEG], source)
         form.addRow("预览模式", self.source)
         form.addRow("设备账号", self.user)
@@ -166,6 +189,105 @@ class ConnectDialog(QDialog):
         layout.addWidget(note)
         footer(self, layout, "开始预览")
         (self.password if cam.username else self.user).setFocus()
+
+
+class LinkDialog(QDialog):
+    def __init__(self, window):
+        super().__init__(window)
+        self.setWindowTitle("厂区连接设置")
+        self.setFixedWidth(550)
+        self.sites = window.sites
+        self.pool = window.pool
+        self.cameras = list(window.cameras.values())
+        self.link = window.link
+        box = QVBoxLayout(self)
+        box.setSpacing(14)
+        box.setContentsMargins(24, 22, 24, 20)
+        box.addWidget(label(self.sites.name + "  ·  连接方式", "heading"))
+        self.mode = combo(["本地直连", "Linux 双网卡中转"])
+        self.mode.setCurrentIndex(int(bool(self.link or window.link_error)))
+        box.addWidget(self.mode)
+        self.steps = QWidget()
+        details = QVBoxLayout(self.steps)
+        details.setContentsMargins(0, 0, 0, 0)
+        details.setSpacing(12)
+        details.addWidget(label("维修电脑   →   服务器网卡 1   →   网卡 2   →   摄像机", "subhead"))
+        note = label("① 导出本厂区清单，交给服务器管理员配置。清单仅包含厂区和设备连接参数，不含账号密码。\n"
+                     "② 导入服务器生成的 office.pair。更改设备地址、品牌或通道后，请更新服务器清单。", "muted")
+        note.setWordWrap(True)
+        details.addWidget(note)
+        actions = QHBoxLayout()
+        actions.addWidget(button("导出中转清单", "", self.export))
+        self.choose = button("导入配对文件", "soft", self.import_pair)
+        actions.addWidget(self.choose)
+        self.test = button("测试中转", "", self.check)
+        actions.addWidget(self.test)
+        details.addLayout(actions)
+        self.details = label("", "hint")
+        self.details.setWordWrap(True)
+        details.addWidget(self.details)
+        box.addWidget(self.steps)
+        self.mode.currentIndexChanged.connect(self.refresh)
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.result)
+        self.refresh()
+        footer(self, box, "保存设置")
+
+    def refresh(self):
+        self.steps.setVisible(bool(self.mode.currentIndex()))
+        self.test.setEnabled(bool(self.link))
+        self.details.setText(f"网卡 1   {self.link.host}:{self.link.port}" if self.link else "尚未配对")
+
+    def export(self):
+        path, _ = QFileDialog.getSaveFileName(self, "保存中转清单", "allow.json", "JSON (*.json)")
+        if path:
+            try:
+                data = allowlist(self.sites.current, self.sites.name, self.cameras)
+                Path(path).write_text(data, encoding="utf8")
+                self.details.setText("已导出，请交给服务器管理员核对并部署。")
+            except (ValueError, OSError) as e:
+                QMessageBox.warning(self, "未导出", str(e))
+
+    def import_pair(self):
+        path, _ = QFileDialog.getOpenFileName(self, "选择配对文件", "", "厂区配对文件 (*.pair)")
+        if path:
+            try:
+                self.link = Pairing.load(Path(path).read_text(encoding="utf8"), self.sites.current)
+                self.refresh()
+            except (ValueError, OSError) as e:
+                QMessageBox.warning(self, "未配对", str(e))
+
+    def check(self):
+        self.choose.setEnabled(False)
+        self.test.setEnabled(False)
+        self.mode.setEnabled(False)
+        self.details.setText("正在验证中转服务…")
+        self.job = self.pool.submit(self.link.rpc, "ping")
+        self.timer.start(100)
+
+    def result(self):
+        if self.job.done():
+            self.timer.stop()
+            self.choose.setEnabled(True)
+            self.test.setEnabled(True)
+            self.mode.setEnabled(True)
+            try:
+                data = self.job.result()
+                self.details.setText(f"已连接 {self.link.host}  ·  网卡 2  {data['source']}  ·  清单 {data['count']} 项")
+            except DeviceError as e:
+                self.details.setText(str(e))
+            except Exception:
+                self.details.setText("未收到有效的中转响应")
+
+    def accept(self):
+        if self.timer.isActive():
+            return
+        if not self.mode.currentIndex():
+            self.link = None
+        elif not self.link:
+            QMessageBox.information(self, "尚未配对", "请先导入当前厂区的配对文件")
+            return
+        super().accept()
 
 
 class History(QDialog):

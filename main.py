@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 
 from camera_office import VERSION
 from camera_office.ledger import Ledger
+from camera_office.sites import Sites
 from camera_office.window import Window
 
 
@@ -16,7 +17,7 @@ def self_test(app, folder):
     import av
     from PySide6.QtGui import QImage
     from camera_office.exchange import read_ledger, write_ledger
-    from camera_office.forms import CameraForm, ConnectDialog, History
+    from camera_office.forms import CameraForm, ConnectDialog, History, LinkDialog
     from camera_office.ledger import Camera, HIK, FIXED
     from camera_office.camera import RTSP_MAIN
     from camera_office.video import jpeg_bytes
@@ -32,7 +33,7 @@ def self_test(app, folder):
         assert win.cam.name == "自检" and not win.pass_btn.isEnabled()
         assert not win.grab().isNull()
         for dialog in (CameraForm(win, win.cam), ConnectDialog(win, win.cam, RTSP_MAIN),
-                       History(win, store, win.cam)):
+                       History(win, store, win.cam), LinkDialog(win)):
             dialog.show()
             app.processEvents()
             assert not dialog.grab().isNull()
@@ -62,8 +63,9 @@ def main():
         return 0
     root = Path(QStandardPaths.writableLocation(QStandardPaths.AppLocalDataLocation))
     try:
-        store = Ledger(root)
-        window = Window(store)
+        sites = Sites(root)
+        store = sites.open()
+        window = Window(store, sites)
     except Exception:
         QMessageBox.critical(None, "无法打开台账", f"请检查以下目录是否可写，或数据库是否被占用。\n{root}")
         return 1
@@ -71,7 +73,7 @@ def main():
         window.show()
         return app.exec()
     finally:
-        store.db.close()
+        window.store.db.close()
 
 
 if __name__ == "__main__":

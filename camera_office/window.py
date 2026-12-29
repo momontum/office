@@ -12,13 +12,16 @@ from PySide6.QtCore import Qt, QSize, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices, QFontMetrics
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame, QGridLayout,
-    QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMessageBox,
+    QHBoxLayout, QInputDialog, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMessageBox,
     QVBoxLayout, QWidget,
 )
 
 from .camera import Device, DeviceError, JPEG, RTSP_MAIN, StopUnconfirmed, probe
 from .exchange import read_ledger, write_ledger
-from .forms import CameraForm, ConnectDialog, History, button, label
+from .forms import CameraForm, ConnectDialog, History, LinkDialog, button, label
+from .relay import RemoteDevice
+from .secrets_win import reveal
+from .sites import Sites
 from .ledger import Camera, Ledger, FIXED, PTZ, UNKNOWN, OFFLINE, ONLINE, UNTESTED, stamp
 from .theme import COLORS, STYLE, Monitor, RowPainter, logo
 from .video import Preview, jpeg_bytes
@@ -38,9 +41,10 @@ def card(role="panel"):
 
 
 class Window(QMainWindow):
-    def __init__(self, store: Ledger):
+    def __init__(self, store: Ledger, sites=None):
         super().__init__()
         self.store = store
+        self.sites = sites or Sites(store.root)
         self.setWindowTitle("Office · 摄像机检修")
         self.setWindowIcon(logo())
         self.setStyleSheet(STYLE)
@@ -63,6 +67,7 @@ class Window(QMainWindow):
         self.active_filter = "全部"
         self.cameras = {}
         self._build()
+        self.refresh_sites()
         self.reload()
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.tick)
@@ -78,12 +83,23 @@ class Window(QMainWindow):
         stack = layout(root, gap=0)
         top = card("header")
         top.setFixedHeight(62)
-        bar = layout(top, (20, 0, 20, 0), 12, True)
+        bar = layout(top, (16, 0, 16, 0), 8, True)
         icon = label("")
         icon.setPixmap(self.windowIcon().pixmap(34, 34))
         bar.addWidget(icon)
         bar.addWidget(label("Office", "brand"))
         bar.addWidget(label("摄像机检修", "brandSub"))
+        bar.addStretch()
+        bar.addWidget(label("厂区台账", "brandSub"))
+        self.site_box = QComboBox()
+        self.site_box.setFixedWidth(160)
+        self.site_box.currentIndexChanged.connect(self.switch_site)
+        bar.addWidget(self.site_box)
+        self.new_site = button("＋ 厂区", "dark", lambda: self.name_site(False))
+        self.rename_site = button("改名", "dark", lambda: self.name_site(True))
+        self.link_btn = button("连接设置", "dark", self.configure_link)
+        for item in (self.new_site, self.rename_site, self.link_btn):
+            bar.addWidget(item)
         bar.addStretch()
         self.history_btn = button("检修记录与抓图", "dark", self.history)
         bar.addWidget(self.history_btn)
@@ -174,12 +190,14 @@ class Window(QMainWindow):
         work.addWidget(self.monitor, 1)
         actions = QHBoxLayout()
         self.connect_btn = button("连接预览", "primary", self.connect_camera)
+        self.login_btn = button("预览选项", "", lambda: self.connect_camera(manual=True))
+        self.login_btn.setToolTip("切换主码流、子码流或连续抓图，或临时换用其他账号")
         self.test_one = button("测试连接", "", self.probe_one)
         self.capture_btn = button("抓图留证", "soft", self.capture)
         self.zoom_btn = button("放大", "", self.enlarge)
         self.hint = label("", "hint")
         self.hint.setSizePolicy(self.name.sizePolicy())
-        for b in (self.connect_btn, self.test_one, self.capture_btn, self.zoom_btn):
+        for b in (self.connect_btn, self.login_btn, self.test_one, self.capture_btn, self.zoom_btn):
             actions.addWidget(b)
         actions.addSpacing(4)
         actions.addWidget(self.hint, 1)
@@ -245,6 +263,75 @@ class Window(QMainWindow):
         save.addWidget(self.pass_btn)
         acceptance.addLayout(save)
         bottom.addLayout(acceptance, 1)
+
+    def refresh_sites(self):
+        self.site_box.blockSignals(True)
+        self.site_box.clear()
+        for key, name in self.sites.names().items():
+            self.site_box.addItem(name, key)
+        self.site_box.setCurrentIndex(self.site_box.findData(self.sites.current))
+        self.site_box.setToolTip(self.sites.name)
+        self.site_box.blockSignals(False)
+        self.link_error = ""
+        try:
+            self.link = self.sites.link()
+        except ValueError as e:
+            self.link, self.link_error = None, str(e)
+        self.link_btn.setText("重新配对" if self.link_error else "服务器中转 ⚙" if self.link else "本地直连 ⚙")
+        self.link_btn.setToolTip(self.link_error or "设置当前厂区的连接方式")
+        self.setWindowTitle("Office · 摄像机检修  /  " + self.sites.name)
+
+    def name_site(self, rename):
+        name, ok = QInputDialog.getText(self, "厂区改名" if rename else "新建厂区", "厂区名称",
+                                        text=self.sites.name if rename else "")
+        if not ok:
+            return
+        try:
+            key = self.sites.save(name, rename=rename)
+            self.refresh_sites()
+            if not rename:
+                self.site_box.setCurrentIndex(self.site_box.findData(key))
+        except (ValueError, sqlite3.Error) as e:
+            QMessageBox.warning(self, "未保存", str(e))
+
+    def switch_site(self, *_):
+        key = self.site_box.currentData()
+        if self.pending or self.motion or self.unconfirmed or key == self.sites.current:
+            self.refresh_sites()
+            return
+        try:
+            new = self.sites.open(key)
+        except (ValueError, OSError, sqlite3.Error):
+            self.refresh_sites()
+            QMessageBox.warning(self, "切换失败", "请检查厂区数据目录和文件权限")
+            return
+        self.disconnect()
+        self.store.db.close()
+        self.store, self.cam = new, None
+        self.refresh_sites()
+        for box in (self.search, self.group):
+            box.blockSignals(True)
+            box.clear()
+            box.blockSignals(False)
+        self.active_filter = "全部"
+        self.probe_label.setText("仅检测当前列表 · 状态有效期 5 分钟")
+        self.reload()
+
+    def configure_link(self):
+        dialog = LinkDialog(self)
+        try:
+            if dialog.exec() == QDialog.Accepted:
+                if self.link_error or dialog.link != self.link:
+                    self.sites.save_link(dialog.link)
+                    self.refresh_sites()
+                    self.store.reset_status()
+                    self.reload()
+                    self.show_idle()
+                    self.actions()
+        except (ValueError, sqlite3.Error) as e:
+            QMessageBox.warning(self, "保存失败", str(e))
+        finally:
+            dialog.deleteLater()
 
     def hint_text(self, msg, error=False):
         self.hint.setStyleSheet("color:#b8392c" if error else "color:#006e65")
@@ -339,7 +426,8 @@ class Window(QMainWindow):
             self.status.setText(c.current)
             self.status.setStyleSheet(f"background:{bg};color:{fg};padding:4px 10px;border-radius:10px;font-size:13px;")
             self.status.setToolTip(stamp(c.checked) + "  " + c.detail)
-            parts = (c.brand, c.kind, c.ip or "未填 IP", f"视频通道 {c.channel}", c.location or c.cabinet, c.memo)
+            parts = (c.brand, c.kind, c.ip or "未填 IP", f"视频通道 {c.channel}",
+                     "密码已保存" if c.protected else "", c.location or c.cabinet, c.memo)
             info = "   ·   ".join(p for p in parts if p)
         else:
             info = "设备台账与维修记录保存在本机"
@@ -347,7 +435,10 @@ class Window(QMainWindow):
         self.meta.setToolTip(info)
 
     def show_idle(self):
-        if not self.cam:
+        if self.link_error:
+            self.monitor.message("需要重新配对", self.link_error)
+            self.hint_text("请检查厂区连接设置", True)
+        elif not self.cam:
             self.monitor.message("选择一台摄像机", "从左侧新增设备或导入 Excel 台账，开始维修验收")
             self.hint_text("")
         elif not self.cam.ip or self.cam.brand == UNKNOWN:
@@ -387,19 +478,31 @@ class Window(QMainWindow):
             return
         try:
             cams = read_ledger(Path(source))
-            unready = sum(not c.ip or c.brand == UNKNOWN for c in cams)
-            prompt = (f"将新增 {len(cams)} 台设备，其中 {unready} 台需要补充品牌或 IP。\n"
-                      "旧密码和旧在线状态不导入。屏柜通道重复时整批取消，原台账保持不变。")
+            additions, updates = self.store.import_plan(cams)
+            missing = {c.identity for c in additions + updates if c.protected and not c.username}
+            if missing:
+                user, ok = QInputDialog.getText(self, "补充设备账号",
+                                                f"{len(missing)} 台已填密码但缺少账号，请填写共用账号")
+                if not ok:
+                    return
+                if not user.strip():
+                    raise ValueError("请填写设备账号后重试")
+                cams = [replace(c, username=user.strip()) if c.identity in missing else c for c in cams]
+            count = sum(bool(c.protected) for c in additions + updates)
+            prompt = (f"导入「{self.sites.name}」\n新增 {len(additions)} 台，更新 {len(updates)} 台已有设备的账号密码，"
+                      f"跳过 {len(cams)-len(additions)-len(updates)} 台。\n"
+                      f"共 {count} 份密码将由当前 Windows 用户加密保存。请妥善保管原始表格。")
             if QMessageBox.question(self, "确认导入", prompt) == QMessageBox.Yes:
-                last = self.store.add(cams)
+                last = self.store.import_rows(cams)
                 self.reload(last)
+                self.hint_text("已导入当前厂区" + ("，请更新服务器清单" if self.link and additions else ""))
         except (ValueError, sqlite3.Error) as e:
             QMessageBox.warning(self, "未导入", str(e))
         except Exception:
             QMessageBox.warning(self, "未导入", "无法读取文件，请检查格式、权限或文件是否加密。")
 
     def export(self, empty):
-        name = "摄像机台账模板.xlsx" if empty else "设备台账.xlsx"
+        name = "摄像机台账模板.xlsx" if empty else "设备台账（不含密码）.xlsx"
         path, _ = QFileDialog.getSaveFileName(self, "导出全部设备" if not empty else "保存模板", name, "Excel (*.xlsx)")
         if path:
             try:
@@ -441,10 +544,10 @@ class Window(QMainWindow):
             self.start_probes(self.visible)
 
     def start_probes(self, cams):
-        if self.preview or self.pending or self.motion:
+        if self.preview or self.pending or self.motion or self.link_error:
             return
         self.batch_total = len(cams)
-        self.pending = {self.pool.submit(probe, c): c for c in cams}
+        self.pending = {self.pool.submit(self.link.probe if self.link else probe, c): c for c in cams}
         self.probe_label.setText(f"正在检测 0 / {self.batch_total}")
         self.actions()
 
@@ -465,8 +568,8 @@ class Window(QMainWindow):
                 self.probe_label.setText(f"{time.strftime('%H:%M:%S')} 已检测 {n} 台 · 状态有效期 5 分钟")
                 self.refresh_list()
 
-    def connect_camera(self):
-        if self.motion or self.unconfirmed or self.pending or not self.cam:
+    def connect_camera(self, manual=False):
+        if self.motion or self.unconfirmed or self.pending or not self.cam or self.link_error:
             return
         if self.preview:
             self.disconnect()
@@ -479,11 +582,22 @@ class Window(QMainWindow):
             QMessageBox.information(self, "补全台账", str(e))
             self.modify(self.cam)
             return
-        dlg = ConnectDialog(self, self.cam, self.mode)
-        if dlg.exec() == QDialog.Accepted:
-            self.start_preview(dlg.user.text().strip(), dlg.password.text(), dlg.source.currentText())
-        dlg.password.clear()
-        dlg.deleteLater()
+        try:
+            if self.cam.protected and self.cam.username and not manual:
+                self.start_preview(self.cam.username, reveal(self.cam.protected), self.mode)
+                return
+            dlg = ConnectDialog(self, self.cam, self.mode)
+            try:
+                if dlg.exec() == QDialog.Accepted:
+                    user, password = dlg.user.text().strip(), dlg.password.text()
+                    if self.cam.protected and not password and user == self.cam.username:
+                        password = reveal(self.cam.protected)
+                    self.start_preview(user, password, dlg.source.currentText())
+            finally:
+                dlg.password.clear()
+                dlg.deleteLater()
+        except ValueError as e:
+            QMessageBox.warning(self, "无法使用保存的密码", str(e))
 
     def start_preview(self, user, password, mode):
         self.cam.target()
@@ -491,7 +605,7 @@ class Window(QMainWindow):
         self.user, self.password, self.mode = user, password, mode
         self.monitor.message("正在连接…", f"{self.cam.ip}   ·   {mode}")
         self.hint_text("")
-        self.preview = Preview(self.cam, user, password, mode)
+        self.preview = Preview(self.cam, user, password, mode, self.link)
         self.actions()
 
     def reset_check(self):
@@ -591,7 +705,8 @@ class Window(QMainWindow):
         self.actions()
 
     def drive(self, direction, stop):
-        device = Device(self.cam, self.user, self.password)
+        device = (RemoteDevice(self.link, self.cam, self.user, self.password) if self.link
+                  else Device(self.cam, self.user, self.password))
         cancel = self.cancel
 
         def execute():
@@ -665,9 +780,13 @@ class Window(QMainWindow):
         for b in (self.items, self.group, self.search, *self.filters.values(), self.history_btn):
             b.setEnabled(not busy)
         self.connect_btn.setText("断开预览" if self.preview else "连接预览")
-        self.connect_btn.setEnabled(bool(c and idle))
-        self.test_one.setEnabled(bool(c and idle and not self.preview))
-        self.batch.setEnabled(bool(idle and self.visible and not self.preview))
+        for widget in (self.site_box, self.new_site, self.rename_site):
+            widget.setEnabled(idle)
+        self.link_btn.setEnabled(bool(idle and not self.preview))
+        self.connect_btn.setEnabled(bool(c and idle and not self.link_error))
+        self.test_one.setEnabled(bool(c and idle and not self.preview and not self.link_error))
+        self.login_btn.setEnabled(self.test_one.isEnabled())
+        self.batch.setEnabled(bool(idle and self.visible and not self.preview and not self.link_error))
         self.add_btn.setEnabled(bool(idle and not self.preview))
         self.edit_btn.setEnabled(bool(c and idle and not self.preview))
         self.remove_btn.setEnabled(self.edit_btn.isEnabled())

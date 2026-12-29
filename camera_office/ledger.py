@@ -42,6 +42,11 @@ class Camera:
     status: str = UNTESTED
     checked: float = 0
     detail: str = ""
+    protected: bytes = field(default=b"", repr=False, compare=False)
+
+    @property
+    def endpoint(self):
+        return self.ip, self.channel, self.http_port, self.rtsp_port, self.https
 
     def validate(self):
         if not self.name.strip():
@@ -105,17 +110,20 @@ class Ledger:
         CREATE INDEX IF NOT EXISTS checks_by_device ON checks(device,at);
         CREATE UNIQUE INDEX IF NOT EXISTS checked_shot ON checks(shot) WHERE shot IS NOT NULL;
         """)
+        if "secret" not in {r[1] for r in self.db.execute("PRAGMA table_info(devices)")}:
+            with self.db:
+                self.db.execute("ALTER TABLE devices ADD COLUMN secret BLOB NOT NULL DEFAULT X''")
 
     @staticmethod
     def profile(cam: Camera) -> str:
         data = asdict(cam)
-        for key in ("id", "status", "checked", "detail"):
+        for key in ("id", "status", "checked", "detail", "protected"):
             del data[key]
         return json.dumps(data, ensure_ascii=False)
 
     def cameras(self) -> list[Camera]:
         return [Camera(**json.loads(row["profile"]), id=row["id"], status=row["status"],
-                       checked=row["checked"], detail=row["detail"])
+                       checked=row["checked"], detail=row["detail"], protected=row["secret"])
                 for row in self.db.execute("SELECT * FROM devices WHERE archived=0 ORDER BY identity")]
 
     def add(self, cams: list[Camera]) -> int:
@@ -125,24 +133,61 @@ class Ledger:
             for cam in cams:
                 cam.validate()
                 try:
-                    cur = self.db.execute("INSERT INTO devices(identity, profile) VALUES(?,?)",
-                                          (cam.identity, self.profile(cam)))
+                    cur = self.db.execute("INSERT INTO devices(identity,profile,secret) VALUES(?,?,?)",
+                                          (cam.identity, self.profile(cam), cam.protected))
                 except sqlite3.IntegrityError:
                     raise ValueError(f"点位「{cam.name}」与现有记录重复，请核对屏柜与通道号。未写入任何行。") from None
         return cur.lastrowid
+
+    def import_plan(self, cams):
+        current = {c.identity: c for c in self.cameras()}
+        additions, updates = [], []
+        for c in cams:
+            prev = current.get(c.identity)
+            if prev is None:
+                additions.append(c)
+            elif not c.protected:
+                continue
+            elif c.endpoint != prev.endpoint or not c.ip or (
+                    prev.brand != UNKNOWN and c.brand not in (prev.brand, UNKNOWN)):
+                raise ValueError(f"点位「{c.name}」地址、品牌或通道不符，无法更新密码，请核对台账")
+            else:
+                updates.append(replace(prev, username=c.username or prev.username, protected=c.protected))
+        if not additions and not updates:
+            raise ValueError("该厂区已存在这些点位，且没有需要更新的密码")
+        return additions, updates
+
+    def import_rows(self, cams):
+        additions, updates = self.import_plan(cams)
+        with self.db:
+            for c in updates:
+                self.db.execute("""UPDATE devices SET profile=?,secret=? WHERE id=? AND archived=0""",
+                                (self.profile(c), c.protected, c.id))
+            if additions:
+                # Keep all changes in the outer transaction.
+                for c in additions:
+                    c.validate()
+                    cur = self.db.execute("INSERT INTO devices(identity,profile,secret) VALUES(?,?,?)",
+                                          (c.identity, self.profile(c), c.protected))
+                return cur.lastrowid
+            return updates[0].id
+
+    def reset_status(self):
+        with self.db:
+            self.db.execute("UPDATE devices SET checked=0,status='待测',detail=''")
 
     def edit(self, cam: Camera):
         cam.validate()
         try:
             with self.db:
-                self.db.execute("""UPDATE devices SET identity=?,profile=?,checked=0,status='待测',detail=''
-                                WHERE id=?""", (cam.identity, self.profile(cam), cam.id))
+                self.db.execute("""UPDATE devices SET identity=?,profile=?,secret=?,checked=0,status='待测',detail=''
+                                WHERE id=?""", (cam.identity, self.profile(cam), cam.protected, cam.id))
         except sqlite3.IntegrityError:
             raise ValueError("已存在相同的屏柜和通道号或点位") from None
 
     def archive(self, cam: Camera):
         with self.db:
-            self.db.execute("UPDATE devices SET archived=1,identity=? WHERE id=?",
+            self.db.execute("UPDATE devices SET archived=1,identity=?,secret=X'' WHERE id=?",
                             (f"archived:{cam.id}", cam.id))
 
     def update_status(self, cam: Camera, status: str, detail: str, event: str = "") -> Camera:

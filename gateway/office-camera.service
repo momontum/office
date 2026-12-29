@@ -1,0 +1,21 @@
+[Unit]
+Description=Office Camera site gateway
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=officecamera
+WorkingDirectory=/opt/office-gateway
+ExecStart=/opt/office-gateway/.venv/bin/python -B -u office_gateway.py serve
+Restart=on-failure
+RestartSec=10
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+RestrictAddressFamilies=AF_INET AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

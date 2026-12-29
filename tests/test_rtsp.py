@@ -78,7 +78,8 @@ class Stream(StreamRequestHandler):
 @pytest.mark.parametrize("brand,mode,path", [
     (HIK, RTSP_MAIN, "/Streaming/Channels/101"),
     (DAHUA, RTSP_SUB, "/cam/realmonitor?channel=1&subtype=1")])
-def test_preview_loopback(brand, mode, path):
+@pytest.mark.parametrize("via_gateway", [False, True])
+def test_preview_loopback(brand, mode, path, via_gateway, relay):
     with ThreadingTCPServer(("127.0.0.1", 0), Stream) as srv:
         srv.units = units()
         srv.stop = threading.Event()
@@ -89,7 +90,8 @@ def test_preview_loopback(brand, mode, path):
         client = None
         try:
             assert probe(Camera(**local))[0] == ONLINE
-            client = Preview(Camera(**local, brand=brand), "", "", mode)
+            cam = Camera(**local, brand=brand)
+            client = Preview(cam, "", "", mode, relay(cam) if via_gateway else None)
             end = time.monotonic() + 8
             while client.frame is None and not client.error and time.monotonic() < end:
                 time.sleep(0.01)
