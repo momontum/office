@@ -277,7 +277,7 @@ class Window(QMainWindow):
             self.link = self.sites.link()
         except ValueError as e:
             self.link, self.link_error = None, str(e)
-        self.link_btn.setText("重新配对" if self.link_error else "服务器中转 ⚙" if self.link else "本地直连 ⚙")
+        self.link_btn.setText("重新配对" if self.link_error else "服务器中转 · 设置" if self.link else "本地直连 · 设置")
         self.link_btn.setToolTip(self.link_error or "设置当前厂区的连接方式")
         self.setWindowTitle("Office · 摄像机检修  /  " + self.sites.name)
 
